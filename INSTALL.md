@@ -39,10 +39,8 @@ For GPU generation, install and verify your graphics driver independently. On NV
 
 ## 2. Clone the repository
 
-Replace `<YOUR-GITHUB-USERNAME>` with the actual account hosting this repository:
-
 ```bash
-git clone https://github.com/<YOUR-GITHUB-USERNAME>/AudiobookAI.git
+git clone https://github.com/howellg/AudiobookAI.git
 cd AudiobookAI
 ```
 
