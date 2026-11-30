@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""EPUB -> cached Chatterbox V6 chapter WAVs -> chaptered M4B.
+"""EPUB -> cached Chatterbox V7 Smooth chapter WAVs -> chaptered M4B.
 
-Place beside test_five_minutes_v6_normal_speed.py in ~/AudiobookAI/scripts/.
+Place beside test_five_minutes_v7_smooth.py in ~/AudiobookAI/scripts/.
 
 Usage:
-  python scripts/epub_to_audiobook.py inspect "books/novel.epub"
-  python scripts/epub_to_audiobook.py convert "books/novel.epub" --chapters 1-2
-  python scripts/epub_to_audiobook.py convert "books/novel.epub"       # all + M4B
-  python scripts/epub_to_audiobook.py export "books/novel.epub"        # existing WAVs -> M4B
+  python scripts/epub_to_audiobook_v7_studio.py inspect "books/novel.epub"
+  python scripts/epub_to_audiobook_v7_studio.py convert "books/novel.epub" --chapters 1-2
+  python scripts/epub_to_audiobook_v7_studio.py convert "books/novel.epub"       # all + M4B
+  python scripts/epub_to_audiobook_v7_studio.py export "books/novel.epub"        # existing WAVs -> M4B
 
 Reads ordinary, accessible (DRM-free) EPUB files. EPUB structure varies; inspect
 first to spot a misidentified table of contents, footnotes, or front matter.

@@ -35,8 +35,6 @@ This guide accompanies the inline comments and Python docstrings. It describes t
 | `scripts/audiobookai_ntfy.py` | Optional background-thread `ntfy.sh` Android push alerts (queue/chapter completion, failures, stalls, SSD waits, QC attention) |
 | `tests/` | Automated offline regression suite covering engine recovery, storage, queue activity/preflight/reordering, exports, integrity, mobile, ntfy, cache manager, and offscreen GUI stability |
 
-**Historical scripts:** `audiobook_gui.py`, `epub_to_audiobook.py`, `epub_to_audiobook_v7_smooth.py`, and the `test_five_minutes_v6*.py` files are kept for comparison or backwards compatibility. Don't assume they are used by the current Studio queue.
-
 ## Narration pipeline
 
 ```text
@@ -77,7 +75,7 @@ Raw audio caches are **per chunk**, not per chapter. The key is derived from tex
 
 ### Engine filename and V7 Smooth structure
 
-Despite its legacy filename, `scripts/test_five_minutes_v7_smooth.py` is the active V7 Smooth TTS engine imported at runtime by `epub_to_audiobook_v7_studio.py` (only `test_five_minutes_v6*.py` are historical). The unreachable earlier V6 chunking and assembly definitions that once preceded the V7 Smooth implementations were removed in V2.14.2, leaving single active definitions of `split_long()`, `make_chunks()`, `target_pause()`, and `assemble()`.
+Despite its legacy filename, `scripts/test_five_minutes_v7_smooth.py` is the active V7 Smooth TTS engine imported at runtime by `epub_to_audiobook_v7_studio.py`. The unreachable earlier V6 chunking and assembly definitions that once preceded the V7 Smooth implementations were removed in V2.14.2, leaving single active definitions of `split_long()`, `make_chunks()`, `target_pause()`, and `assemble()`.
 
 ## Persistence, queue tracking, and recovery
 
