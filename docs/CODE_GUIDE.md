@@ -1,28 +1,39 @@
 # AudiobookAI code walkthrough
 
-This guide accompanies the inline comments and Python docstrings. It describes the **V2.14.2 source tree** and the current verified workflows. Start here if you are reading or contributing to AudiobookAI for the first time.
+This guide accompanies the inline comments and Python docstrings. It describes the **V2.17.2 source tree** and the current verified workflows. Start here if you are reading or contributing to AudiobookAI for the first time.
 
 ## Start here: which scripts matter?
 
 | File | Responsibility |
 | --- | --- |
-| `scripts/audiobook_gui_v2.py` | Current PySide6 Studio window: library, narrator choices, batch queue, progress, review, settings |
-| `scripts/epub_to_audiobook_v7_studio.py` | Current command-line backend invoked by Studio: EPUB extraction, chapter WAVs, JSON progress events, M4B exports |
-| `scripts/test_five_minutes_v7_smooth.py` | Current Chatterbox engine: chunking, audio generation/retry, cache, silence handling, audio assembly |
-| `scripts/audiobookai_storage.py` | Persistent SQLite book/job records, migration, optional direct MySQL mirror implementation |
+| `scripts/audiobook_gui_v2.py` | Current PySide6 Studio window: Library, Generate, Queue, Review audio, Settings, Quality Control, Pronunciation, Archive, Read Along, and Finish Book |
+| `scripts/epub_to_audiobook_v7_studio.py` | Current command-line backend invoked by Studio: EPUB extraction, chapter WAVs, JSON progress events, verified M4B exports |
+| `scripts/test_five_minutes_v7_smooth.py` | Active Chatterbox V7 Smooth engine (retains legacy filename): chunking, audio generation/retry, cache, silence handling, audio assembly |
+| `scripts/audiobookai_storage.py` | Persistent SQLite book/job/section/receipt records, migration, optional direct MySQL mirror implementation |
 | `scripts/audiobookai_mysql_proxy.py` | GUI-side MySQL proxy that sends a metadata snapshot to a separate worker process |
-| `scripts/audiobookai_mysql_worker.py` | Isolated MySQL synchronization process (loads the MySQL connector) |
-| `scripts/audiobookai_voices.py` | WAV validation, narrator import, immutable narrator snapshots |
+| `scripts/audiobookai_mysql_worker.py` | Isolated MySQL synchronization process (loads the MySQL connector outside Qt) |
+| `scripts/audiobookai_voices.py` | WAV validation, narrator import, immutable per-job narrator snapshots |
+| `scripts/audiobookai_acting.py` | Optional single-narrator expressive dialogue settings (pure Python; no Qt or PyTorch) |
+| `scripts/audiobookai_models.py` | Offline-first Hugging Face model checks (`HF_HUB_OFFLINE=1` default) and explicit online download/refresh maintenance |
+| `scripts/audiobookai_cache.py` | Non-destructive narration cache and external SSD symlink preflight checks |
+| `scripts/audiobookai_cache_manager.py` | Verified raw-speech cache inventory, provenance profiles, and confirmation-only guarded cleanup |
 | `scripts/audiobookai_production.py` | Chunk indexes, original/replacement takes, quality checks, and guarded cache cleanup |
-| `scripts/audiobookai_editor.py` | Chapter chunk editor; sends regeneration and rebuild requests to the converter |
-| `scripts/audiobookai_convenience.py` | Small independent helpers for selection and duration estimates |
-| Cache Manager module (scripts/audiobookai_cache_manager.py) | Verified cache inventory, provenance profiles and guarded cleanup |
-| Quality Control and review modules | Read-only chapter/chunk inspections and persistent review/dismiss state |
-| Mobile dashboard modules (scripts/audiobookai_mobile.py and scripts/mobile/) | Loopback-only authenticated API and mobile UI |
-| Headless runner (scripts/audiobookai_headless.py) | Headless execution and non-mutating job-list inspection |
-| Archive and pronunciation modules | Mode-aware complete-book archival and frozen voice/pronunciation rules |
-| ntfy integration (scripts/audiobookai_ntfy.py) | Best-effort Android push alerts |
-| tests/ | Automated regressions including independent-model bug audit and process safety |
+| `scripts/audiobookai_editor.py` | Chapter chunk editor; sends regeneration and offline rebuild requests to the converter |
+| `scripts/audiobookai_convenience.py` | Pure helpers for section selection and audio duration estimates |
+| `scripts/audiobookai_gui_throttle.py` | Pure-Python helpers to throttle high-frequency TTS events before Qt repaints |
+| `scripts/audiobookai_reliability.py` | Diagnostic job logs, metadata backups, and interrupted-job resume preflight |
+| `scripts/audiobookai_queue_activity.py` | Recent Studio queue phase transitions, FFmpeg export progress tracking, and stall watchdog |
+| `scripts/audiobookai_queue_preflight.py` | Read-only queue-wide preflight checker for EPUBs, selections, narrator WAVs, pronunciation snapshots, and filesystem space estimates |
+| `scripts/audiobookai_export_progress.py` | Lightweight FFmpeg `-progress` parser for part and full-book M4B exports |
+| `scripts/audiobookai_fullbook.py` | Narrator-isolated complete-book export planning from saved queue and receipt history |
+| `scripts/audiobookai_integrity.py` | Read-only per-book/per-narrator completion inventory and FFprobe container verification backing Finish Book |
+| `scripts/audiobookai_quality.py`, `scripts/audiobookai_quality_review.py` | Read-only offline WAV quality audit and persistent revision-aware review/dismiss state |
+| `scripts/audiobookai_archive.py`, `scripts/audiobookai_pronunciation.py` | Mode-aware archival M4B packaging (with metadata/cover) and frozen per-job pronunciation rules |
+| `scripts/audiobookai_readalong.py` | Read-only synchronized narration transcript for Read Along |
+| `scripts/audiobookai_headless.py` | Headless queue runner and non-mutating `--list` inspection without Qt/PySide6 |
+| `scripts/audiobookai_mobile.py`, `scripts/mobile/` | Loopback-only authenticated HTTP API and responsive mobile dashboard UI |
+| `scripts/audiobookai_ntfy.py` | Optional background-thread `ntfy.sh` Android push alerts (queue/chapter completion, failures, stalls, SSD waits, QC attention) |
+| `tests/` | Automated offline regression suite covering engine recovery, storage, queue activity/preflight/reordering, exports, integrity, mobile, ntfy, cache manager, and offscreen GUI stability |
 
 **Historical scripts:** `audiobook_gui.py`, `epub_to_audiobook.py`, `epub_to_audiobook_v7_smooth.py`, and the `test_five_minutes_v6*.py` files are kept for comparison or backwards compatibility. Don't assume they are used by the current Studio queue.
 
@@ -64,13 +75,15 @@ Raw audio caches are **per chunk**, not per chapter. The key is derived from tex
 
 **Important:** raw chunk WAVs and edited takes are not interchangeable. Editor takes live beside audiobook chapter outputs. The editor never overwrites the global shared cache when creating a replacement take.
 
-### Why V7 functions appear twice
+### Engine filename and V7 Smooth structure
 
-`test_five_minutes_v7_smooth.py` retains some V6 implementations earlier in the module and **redefines** chunking/assembly functions in the later **V7 smooth** section. In Python, the last definition is the active one after module import. Carefully inspect the later `split_long()`, `make_chunks()`, `target_pause()` and `assemble()` before modifying narration flow. Removing early definitions may be a legitimate refactor, but should be done separately from documentation changes and tested against audio output.
+Despite its legacy filename, `scripts/test_five_minutes_v7_smooth.py` is the active V7 Smooth TTS engine imported at runtime by `epub_to_audiobook_v7_studio.py` (only `test_five_minutes_v6*.py` are historical). The unreachable earlier V6 chunking and assembly definitions that once preceded the V7 Smooth implementations were removed in V2.14.2, leaving single active definitions of `split_long()`, `make_chunks()`, `target_pause()`, and `assemble()`.
 
-## Persistence and recovery
+## Persistence, queue tracking, and recovery
 
-`Store` in `audiobookai_storage.py` owns the SQLite database (`output/audiobookai_studio.sqlite3`). Jobs move between queued, running, interrupted, failed, and complete. On launch, jobs left running by a prior crash are marked interrupted. Chunk progress is checkpointed periodically, and the converter also reuses already completed audio based on its manifests and cache.
+`Store` in `audiobookai_storage.py` owns the SQLite database (`output/audiobookai_studio.sqlite3`). Jobs move between queued, running, stopping, interrupted, failed, and complete in user-defined execution order (with drag-and-drop and Move up/down/top/end controls). On launch, jobs left running by a prior crash are marked interrupted. Chunk progress is checkpointed periodically, while live queue percentages and stored section word counts display in the Queue table. `QueueActivity` tracks phase transitions, FFmpeg export progress, and stall watchdogs, and `audiobookai_queue_preflight.py` inspects pending parts and filesystem headroom in an isolated read-only subprocess before a run.
+
+**Finish Book and verification:** `audiobookai_integrity.py` audits recorded chapter WAVs, sample-rate compatibility, and quality review state per narrator edition. Complete exports run with `--verify-complete` to check the audio stream, chapter-marker count, and duration via FFprobe before atomically replacing an existing `_COMPLETE.m4b`.
 
 MySQL is **optional and one-way**: SQLite is authoritative, and the MySQL schema is a read/query mirror. The GUI's current proxy uses a separate interpreter so loading MySQL's native dependencies doesn't happen in the Qt process. Metadata moves through child-process stdin; no EPUB text, raw speech, or audiobook exports need to be sent to MySQL.
 
