@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.2 — Default to 22-word chunks
+
+- Raise the default chunk maximum and short-sentence merge target to 22 words.
+  The 350-token ceiling and retry/split recovery continue to apply.
+
 ## 2.18.1 — Chapter edit lookup and chunk benchmark
 
 - Read chapter edit metadata once for planning and generation.

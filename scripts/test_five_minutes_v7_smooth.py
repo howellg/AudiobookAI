@@ -61,8 +61,8 @@ SPEED = 1.0  # Normal-speed output; pause targets are now applied directly.
 EXAGGERATION = 0.35
 CFG_WEIGHT = 0.3
 ACTING_MODE = 'standard'  # Opt-in, fixed per queued job by the Studio backend.
-TARGET_WORDS = 18
-MAX_CHUNK_WORDS = 18  # Conservative for 4 GB VRAM; split larger units.
+TARGET_WORDS = 22
+MAX_CHUNK_WORDS = 22  # Benchmarked on the 4 GB GTX 1650; longer units are split.
 TOKEN_CAP = 350  # T3 tokens ~= 25/sec. Guard against runaway 800+ token samples.
 MIN_PREFERRED_WORDS = 6  # Soft target: don't merge dialogue from different speakers blindly.
 MAX_PEAK = 0.92
@@ -395,7 +395,7 @@ MAX_EDGE_TRIM_SECONDS = 0.55    # Conservative removal of excess model silence.
 
 
 def split_long(text: str, max_words: int = MAX_CHUNK_WORDS) -> list[str]:
-    """Split oversized sentences into <=18-word units with phrase-aware breaks.
+    """Split oversized sentences into <=22-word units with phrase-aware breaks.
 
     Dynamic programming strongly prefers commas/clause boundaries, avoids
     splitting after articles/prepositions, and avoids 1-3 word orphan tails.

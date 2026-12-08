@@ -4,7 +4,7 @@
 
 AudiobookAI Studio imports DRM-free EPUBs, turns selected chapters into narrated WAVs, and exports chapter-marked M4B audiobooks. It is designed for long-running conversions on local hardware: audio chunks are cached, interrupted jobs can resume, and completed chapters can be reviewed and repaired without generating an entire book again.
 
-> **Project status:** Personal-use / in-development software (current application: **Studio V2.18.1**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
+> **Project status:** Personal-use / in-development software (current application: **Studio V2.18.2**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
 
 ## Features
 
@@ -453,7 +453,7 @@ The default narrator path is `voices/british_narrator.wav`. Other narrator WAVs 
 
 ## Narration and cache behavior
 
-The current V7 engine uses an approximately **18-word maximum chunk target**, a protective **350-token** generation cap, and baseline Chatterbox settings of **exaggeration 0.35** and **CFG 0.30**. These are implementation settings, not guarantees of pronunciation or seamless speech.
+The current V7 engine uses an approximately **22-word maximum chunk target**, a protective **350-token** generation cap, and baseline Chatterbox settings of **exaggeration 0.35** and **CFG 0.30**. These are implementation settings, not guarantees of pronunciation or seamless speech.
 
 The raw cache is keyed using the exact text and relevant voice identity. Compatible text may therefore reuse existing audio even when it appears in a different chapter or book. Reuse is deterministic caching—not retraining the model. Alternate narrators are kept separate from the default narrator's output paths.
 
@@ -632,8 +632,7 @@ an operational workaround for the observed Qt crash, **not** a root-cause fix.
 
 ### Chunk size benchmark
 
-Wait for the converter to exit, then compare the current 18-word limit with
-22 and 26 words using a UTF-8 passage of 50–400 words.
+Wait for the converter to exit, then compare limits of 18, 22, and 26 words using a UTF-8 passage of 50–400 words.
 
 ```sh
 .venv-chatterbox/bin/python scripts/audiobookai_benchmark.py --text /path/to/sample.txt --voice /path/to/narrator.wav --output output/benchmarks/chunk-test
@@ -642,4 +641,4 @@ Wait for the converter to exit, then compare the current 18-word limit with
 Use a new output directory for each run. It contains fresh narration samples,
 per-trial logs, and results.json with elapsed generation time, words per second,
 audio duration, failed attempts, and peak allocated CUDA memory. Listen to the
-samples before selecting a larger chunk limit. Normal generation uses 18 words.
+samples before selecting a larger chunk limit. Normal generation uses 22 words.
