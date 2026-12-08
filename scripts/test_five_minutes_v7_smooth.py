@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from audiobookai_timing import measure, timed
 from audiobookai_models import prefer_local_models, load_chatterbox
 # Set before Chatterbox/Hugging Face imports, including direct engine execution.
 prefer_local_models()
@@ -35,6 +36,7 @@ from audiobookai_cache_manager import note_chunk, operation_busy
 _CACHE_CATALOG_WARNING_SENT = False
 
 
+@timed("cache catalog")
 def record_cache_use(path, text):
     """Catalog work is best-effort and never blocks successful TTS speech."""
     global _CACHE_CATALOG_WARNING_SENT
@@ -198,6 +200,7 @@ def link_chunk(n: int, chunk: Chunk) -> None:
             link.symlink_to(raw_path.resolve())
 
 
+@timed("audio transfer and normalization")
 def clean_tensor(wav: torch.Tensor) -> torch.Tensor:
     # clone() is required to avoid in-place modifications to inference tensors.
     """Normalize generated audio into the channel and sample shape expected by assembly."""
@@ -226,8 +229,27 @@ def capped_generate(model, text: str):
     try:
         with torch.inference_mode():
             exaggeration, cfg_weight = delivery_settings(text)
-            return model.generate(text, audio_prompt_path=str(VOICE_FILE),
-                                  exaggeration=exaggeration, cfg_weight=cfg_weight)
+            # Reference encoding is independent of the chunk text. Chatterbox
+            # updates emotion_adv for each generate() call using exaggeration.
+            voice = VOICE_FILE.resolve(strict=True)
+            stat = voice.stat()
+            identity = (str(voice), stat.st_dev, stat.st_ino, stat.st_size,
+                        stat.st_mtime_ns, stat.st_ctime_ns)
+            prepared = getattr(model, '_audiobookai_prepared_voice', None)
+            if (prepared is None or prepared[0] != identity
+                    or prepared[1] is not model.conds):
+                model._audiobookai_prepared_voice = None
+                with measure('narrator preparation'):
+                    model.prepare_conditionals(str(voice), exaggeration=exaggeration)
+                model._audiobookai_prepared_voice = (identity, model.conds)
+            try:
+                with measure('speech generation'):
+                    return model.generate(text, audio_prompt_path=None,
+                                          exaggeration=exaggeration, cfg_weight=cfg_weight)
+            except Exception:
+                # Rebuild conditioning after an unsuccessful inference.
+                model._audiobookai_prepared_voice = None
+                raise
     finally:
         model.t3.inference = original
 
@@ -250,7 +272,10 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
     retry and then split further. Editor generations have force=True and
     cache_write=False; they NEVER alter the global shared narration cache.
     """
-    from audiobookai_production import quality_report
+    from audiobookai_production import quality_report as assess_audio
+    def quality_report(*args):
+        with measure('chunk quality checks'):
+            return assess_audio(*args)
     # Check the external cache link BEFORE loading or synthesizing speech.
     # A temporarily unmounted SSD must never be mistaken for an empty cache.
     if operation_busy():
@@ -260,7 +285,8 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
     # Reusing identical voice/text/settings avoids another costly GPU inference.
     if not force and path.is_file():
         try:
-            raw, file_sr = ta.load(str(path))
+            with measure('cache audio read'):
+                raw, file_sr = ta.load(str(path))
             if file_sr != sr:
                 raw = ta.functional.resample(raw, file_sr, sr)
             raw = clean_tensor(raw)
@@ -299,8 +325,9 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
                 path.parent.mkdir(parents=True, exist_ok=True)
                 temp = path.with_name(f'{path.stem}.{os.getpid()}.partial.wav')
                 try:
-                    ta.save(str(temp), raw, sr)
-                    temp.replace(path)
+                    with measure('cache audio write'):
+                        ta.save(str(temp), raw, sr)
+                        temp.replace(path)
                     record_cache_use(path, text)
                 finally:
                     temp.unlink(missing_ok=True)
@@ -328,8 +355,9 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
                 path.parent.mkdir(parents=True, exist_ok=True)
                 temp = path.with_name(f'{path.stem}.{os.getpid()}.partial.wav')
                 try:
-                    ta.save(str(temp), joined, sr)
-                    temp.replace(path)
+                    with measure('cache audio write'):
+                        ta.save(str(temp), joined, sr)
+                        temp.replace(path)
                     record_cache_use(path, text)
                 finally:
                     temp.unlink(missing_ok=True)

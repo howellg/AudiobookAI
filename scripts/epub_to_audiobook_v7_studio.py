@@ -28,6 +28,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from audiobookai_timing import measure, timed, report as report_timings
 from audiobookai_models import prefer_local_models, load_chatterbox
 # Configure offline Hub access before any lazily imported Chatterbox dependencies.
 prefer_local_models()
@@ -110,6 +111,7 @@ def is_chapter_heading(text: str, tag_name: str = "") -> bool:
     return tag_name in {"h1", "h2", "h3", "h4", "h5", "h6"} and bool(ROMAN_ONLY_HEADING.fullmatch(text))
 
 
+@timed("EPUB parsing")
 def load_epub(epub_path: Path):
     """Read readable EPUB spine items in order and extract section metadata and prose."""
     try:
@@ -247,6 +249,7 @@ def book_folder(path: Path, voice_path: Path | None = None, acting_mode: str | N
     return folder if mode == 'standard' else folder / 'performances' / mode
 
 
+@timed("chapter planning")
 def chapter_signature(engine, section):
     """Hash the text, narrator, and assembly settings used to build a chapter."""
     # Chunk original EPUB prose FIRST so rule edits cannot alter section boundaries.
@@ -363,7 +366,8 @@ def generate_sections(epub_path: Path, title, author, sections, chosen, out: Pat
         print(f"\n[{index}/{len(sections)}] {section.title} — {len(chunks)} chunks", flush=True)
         emit_event("chapter_started", index=index, title=section.title, chunks=len(chunks))
         if model is None:
-            model = load_chatterbox(engine.DEVICE)
+            with measure('model loading'):
+                model = load_chatterbox(engine.DEVICE)
             print(f"Chatterbox loaded on {engine.DEVICE}", flush=True)
         # Only one chapter held in RAM at a time. Raw chunks cached as generated.
         recordings = []
@@ -389,10 +393,12 @@ def generate_sections(epub_path: Path, title, author, sections, chosen, out: Pat
             emit_event("chunk_done", index=index, chunk=j, total=len(chunks),
                        seconds=round(time.monotonic()-started, 3), edited=bool(edited))
         check_stop()
-        audio, silence = engine.assemble(chunks, recordings, model.sr)
+        with measure('chapter assembly'):
+            audio, silence = engine.assemble(chunks, recordings, model.sr)
         temp = target.with_suffix(".partial.wav")
-        ta.save(str(temp), audio, model.sr)
-        temp.replace(target)
+        with measure('chapter WAV write'):
+            ta.save(str(temp), audio, model.sr)
+            temp.replace(target)
         samples = audio.shape[-1]
         manifest["chapters"][str(index)] = {
             "title": section.title, "signature": signature, "edits_digest": edits_digest,
@@ -541,6 +547,7 @@ def ffconcat_quote(path: Path):
     return "'" + str(path.resolve()).replace("'", "'\\''") + "'"
 
 
+@timed("M4B export and verification")
 def export_m4b(epub_path: Path, title, author, sections, chosen, out: Path, output_name=None, *, report_progress=False,
                verify_complete=False, staging_dir=None):
     """Export chapter recordings under an explicit noncolliding part filename."""
@@ -723,4 +730,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        report_timings()
