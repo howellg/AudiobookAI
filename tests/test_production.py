@@ -50,6 +50,15 @@ class ProductionTests(unittest.TestCase):
         """Release fixtures and temporary resources after each test."""
         self.temp.cleanup()
 
+    def test_edit_digest_loads_manifest_once_for_all_chunks(self):
+        with patch.object(p, 'load_edits', wraps=p.load_edits) as load:
+            digest = p.edit_digest(self.out, 3, self.chunks)
+            self.assertEqual(load.call_count, 1)
+        snapshot = p.load_edits(self.out, 3)
+        with patch.object(p, 'load_edits', side_effect=AssertionError('Unexpected reread')):
+            self.assertEqual(p.edit_digest(self.out, 3, self.chunks, edits=snapshot), digest)
+            self.assertIsNone(p.active_take(self.out, 3, 1, self.chunks[0].text, edits=snapshot))
+
     def test_non_destructive_takes_and_revert(self):
         """Verify non destructive takes and revert behavior."""
         p.save_index(self.out, 3, 'Third chapter', self.chunks, self.engine, 'sig')

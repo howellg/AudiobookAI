@@ -445,8 +445,10 @@ def split_long(text: str, max_words: int = MAX_CHUNK_WORDS) -> list[str]:
     return result
 
 
-def make_chunks(text: str) -> list[Chunk]:
+def make_chunks(text: str, max_words: int = MAX_CHUNK_WORDS) -> list[Chunk]:
     """Track mid-sentence joins distinctly from true sentence boundaries."""
+    if type(max_words) is not int or max_words < 6:
+        raise ValueError('Chunk limit must be an integer of at least six words')
     output = []
     for paragraph, is_heading in paragraph_groups(text):
         sentences = split_sentences(paragraph)
@@ -455,11 +457,11 @@ def make_chunks(text: str) -> list[Chunk]:
         for sentence in sentences:
             words = len(sentence.split())
             if (combined and len(combined[-1].split()) < MIN_PREFERRED_WORDS
-                and len(combined[-1].split()) + words <= MAX_CHUNK_WORDS
+                and len(combined[-1].split()) + words <= max_words
                 and is_dialogue(combined[-1]) == is_dialogue(sentence)):
                 combined[-1] += ' ' + sentence
             elif (combined and words <= 3
-                  and len(combined[-1].split()) + words <= TARGET_WORDS
+                  and len(combined[-1].split()) + words <= min(TARGET_WORDS, max_words)
                   and is_dialogue(combined[-1]) == is_dialogue(sentence)):
                 combined[-1] += ' ' + sentence
             else:
@@ -467,7 +469,7 @@ def make_chunks(text: str) -> list[Chunk]:
         units = []
         boundaries = []
         for sentence in combined:
-            pieces = split_long(sentence)
+            pieces = split_long(sentence, max_words)
             for k, piece in enumerate(pieces):
                 units.append(piece)
                 if k < len(pieces) - 1:
