@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.18.1 — Chapter edit lookup and chunk benchmark
+
+- Read chapter edit metadata once for planning and generation.
+- Add an isolated 18/22/26-word comparison with fresh narration samples,
+  timings, failure counts, and peak allocated CUDA memory.
+
 ## 2.18.0 — Reuse narrator preparation
 
 - Reuse Chatterbox narrator conditioning across chunks in each converter process.

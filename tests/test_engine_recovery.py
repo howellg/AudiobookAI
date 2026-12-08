@@ -69,6 +69,14 @@ class EngineRecoveryTests(unittest.TestCase):
                 self.engine.capped_generate(model, 'Retry.')
                 self.assertEqual(model.prepare_conditionals.call_count, 3)
 
+    def test_chunk_limits_preserve_text_and_apply_to_sentence_splitting(self):
+        text = ' '.join(f'word{i}' for i in range(80)) + '.'
+        for limit in (18, 22, 26):
+            chunks = self.engine.make_chunks(text, max_words=limit)
+            self.assertTrue(all(len(chunk.text.split()) <= limit for chunk in chunks))
+            self.assertEqual(' '.join(chunk.text for chunk in chunks), text)
+        self.assertEqual(self.engine.make_chunks(text), self.engine.make_chunks(text, max_words=18))
+
     def test_failed_short_phrase_is_retried_and_split_automatically(self):
         """Prove an overlong chunk is split and a forced editor take leaves the shared cache untouched."""
         with tempfile.TemporaryDirectory() as directory:

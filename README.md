@@ -4,7 +4,7 @@
 
 AudiobookAI Studio imports DRM-free EPUBs, turns selected chapters into narrated WAVs, and exports chapter-marked M4B audiobooks. It is designed for long-running conversions on local hardware: audio chunks are cached, interrupted jobs can resume, and completed chapters can be reviewed and repaired without generating an entire book again.
 
-> **Project status:** Personal-use / in-development software (current application: **Studio V2.18.0**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
+> **Project status:** Personal-use / in-development software (current application: **Studio V2.18.1**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
 
 ## Features
 
@@ -629,3 +629,17 @@ The runner starts exactly **one** selected job per invocation; it does not
 automatically run the entire queue. It marks the job complete only when a
 matching M4B file is verified, or records an error/interrupted status. This is
 an operational workaround for the observed Qt crash, **not** a root-cause fix.
+
+### Chunk size benchmark
+
+Wait for the converter to exit, then compare the current 18-word limit with
+22 and 26 words using a UTF-8 passage of 50–400 words.
+
+```sh
+.venv-chatterbox/bin/python scripts/audiobookai_benchmark.py --text /path/to/sample.txt --voice /path/to/narrator.wav --output output/benchmarks/chunk-test
+```
+
+Use a new output directory for each run. It contains fresh narration samples,
+per-trial logs, and results.json with elapsed generation time, words per second,
+audio duration, failed attempts, and peak allocated CUDA memory. Listen to the
+samples before selecting a larger chunk limit. Normal generation uses 18 words.

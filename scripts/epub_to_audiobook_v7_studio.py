@@ -339,23 +339,24 @@ def generate_sections(epub_path: Path, title, author, sections, chosen, out: Pat
         section = sections[index-1]
         chunks, signature = chapter_signature(engine, section)
         production.save_index(out, index, section.title, chunks, engine, signature)
-        edits_digest = production.edit_digest(out, index, chunks)
+        edits = production.load_edits(out, index)
+        edits_digest = production.edit_digest(out, index, chunks, edits=edits)
         target = chapter_path(out, index)
         old = manifest["chapters"].get(str(index), {})
-        has_active_edits = any(production.active_take(out, index, j, chunk.text)
+        has_active_edits = any(production.active_take(out, index, j, chunk.text, edits=edits)
                                for j, chunk in enumerate(chunks, 1))
         edit_matches = (old.get('edits_digest') == edits_digest if 'edits_digest' in old
                         else not has_active_edits)  # Preserve pre-V2.4 completed WAVs.
         complete = (target.is_file() and old.get('signature') == signature and edit_matches)
         plans.append({"index": index, "title": section.title, "chunks": len(chunks), "completed": complete})
-        plan_data[index] = (chunks, signature, edits_digest, target, complete)
+        plan_data[index] = (chunks, signature, edits_digest, target, complete, edits)
     emit_event("plan", sections=plans)
 
     model = None  # lazy: cached full chapters don't require loading Chatterbox
     for index in chosen:
         check_stop()
         section = sections[index-1]
-        chunks, signature, edits_digest, target, complete = plan_data[index]
+        chunks, signature, edits_digest, target, complete, edits = plan_data[index]
         if complete:
             print(f"[{index}/{len(sections)}] Already complete: {section.title} ({len(chunks)} chunks)", flush=True)
             emit_event("chapter_done", index=index, cached=True, chunks=len(chunks))
@@ -375,7 +376,7 @@ def generate_sections(epub_path: Path, title, author, sections, chosen, out: Pat
             check_stop()
             print(f"  {j}/{len(chunks)}: {chunk.text[:85]}", flush=True)
             started = time.monotonic()
-            edited = production.active_take(out, index, j, chunk.text)
+            edited = production.active_take(out, index, j, chunk.text, edits=edits)
             if edited:
                 clip, clip_sr = ta.load(edited['path'])
                 if clip_sr != model.sr:

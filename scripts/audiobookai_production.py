@@ -84,9 +84,10 @@ def load_edits(out, chapter):
     return data
 
 
-def active_take(out, chapter, number, original_text):
+def active_take(out, chapter, number, original_text, *, edits=None):
     """Return the currently selected replacement only when original text still matches."""
-    entry = load_edits(out, chapter)['edits'].get(str(number), {})
+    edits = load_edits(out, chapter) if edits is None else edits
+    entry = edits['edits'].get(str(number), {})
     # Edits are valid only for the same exact original text and chunk numbering.
     if entry.get('original_text') != original_text:
         return None  # EPUB/chunking changed. Do not apply mismatched edits.
@@ -108,11 +109,12 @@ def all_takes(out, chapter, number, original_text):
     return list(entry.get('takes', [])), entry.get('active')
 
 
-def edit_digest(out, chapter, chunks):
+def edit_digest(out, chapter, chunks, *, edits=None):
     """Signature changes when an effective take changes, never on historical takes."""
+    edits = load_edits(out, chapter) if edits is None else edits
     signature = []
     for i, chunk in enumerate(chunks, 1):
-        take = active_take(out, chapter, i, chunk.text)
+        take = active_take(out, chapter, i, chunk.text, edits=edits)
         signature.append((i, take['id'], take['text']) if take else (i, None))
     return hashlib.sha256(json.dumps(signature, ensure_ascii=False).encode()).hexdigest()
 
