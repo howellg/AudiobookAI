@@ -7,7 +7,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import torch
 import torchaudio as ta
@@ -41,6 +41,33 @@ class EngineRecoveryTests(unittest.TestCase):
                 sys.modules.pop(key, None)
             else:
                 sys.modules[key] = value
+
+    def test_prepared_voice_is_reused_and_invalidated_when_reference_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            voice = Path(directory) / 'voice.wav'
+            voice.write_bytes(b'voice')
+            inference = Mock()
+            model = types.SimpleNamespace(t3=types.SimpleNamespace(inference=inference), conds=None)
+            def prepare(*args, **kwargs):
+                model.conds = object()
+            model.prepare_conditionals = Mock(side_effect=prepare)
+            model.generate = Mock(return_value=torch.zeros(1, 240))
+            with patch.object(self.engine, 'VOICE_FILE', voice):
+                self.engine.capped_generate(model, 'Narration.')
+                self.engine.capped_generate(model, '"Dialogue."')
+                self.assertEqual(model.prepare_conditionals.call_count, 1)
+                self.assertIs(model.t3.inference, inference)
+                self.assertIsNone(model.generate.call_args.kwargs['audio_prompt_path'])
+                voice.write_bytes(b'changed reference')
+                self.engine.capped_generate(model, 'Another sentence.')
+                self.assertEqual(model.prepare_conditionals.call_count, 2)
+                model.generate.side_effect = RuntimeError('simulated GPU failure')
+                with self.assertRaises(RuntimeError):
+                    self.engine.capped_generate(model, 'A failed attempt.')
+                self.assertIs(model.t3.inference, inference)
+                model.generate.side_effect = None
+                self.engine.capped_generate(model, 'Retry.')
+                self.assertEqual(model.prepare_conditionals.call_count, 3)
 
     def test_failed_short_phrase_is_retried_and_split_automatically(self):
         """Prove an overlong chunk is split and a forced editor take leaves the shared cache untouched."""

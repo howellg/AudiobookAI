@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.18.0 — Reuse narrator preparation
+
+- Reuse Chatterbox narrator conditioning across chunks in each converter process.
+  Rebuild it when the reference changes, conditioning is replaced, or inference fails.
+- Print stage wall times in converter diagnostic logs, including reference preparation,
+  model loading, speech generation, quality checks, cache reads/writes, assembly, and export.
+
 ## 2.17.2 — Queue word counts
 
 - Show the word count of each queued part, with a per-section breakdown on hover.
