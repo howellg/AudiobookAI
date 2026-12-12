@@ -376,6 +376,7 @@ def generate_sections(epub_path: Path, title, author, sections, chosen, out: Pat
             check_stop()
             print(f"  {j}/{len(chunks)}: {chunk.text[:85]}", flush=True)
             started = time.monotonic()
+            metrics = {}
             edited = production.active_take(out, index, j, chunk.text, edits=edits)
             if edited:
                 clip, clip_sr = ta.load(edited['path'])
@@ -385,14 +386,17 @@ def generate_sections(epub_path: Path, title, author, sections, chosen, out: Pat
                 print(f'Using edited take #{j}.', flush=True)
             else:
                 try:
-                    recordings.append(engine.generate_cached(model, chunk.text, model.sr))
+                    recordings.append(engine.generate_cached(model, chunk.text, model.sr, metrics=metrics))
                 except Exception as exc:
                     production.atomic_json(out / 'generation_failure.json',
                         {'chapter': index, 'chunk': j, 'text': chunk.text,
                          'error': str(exc), 'time': time.time()})
                     raise
             emit_event("chunk_done", index=index, chunk=j, total=len(chunks),
-                       seconds=round(time.monotonic()-started, 3), edited=bool(edited))
+                       seconds=round(time.monotonic()-started, 3), edited=bool(edited),
+                       source='edited' if edited else metrics.get('source', 'unknown'),
+                       retries=metrics.get('retries', 0),
+                       audio_seconds=round(recordings[-1].shape[-1] / model.sr, 4))
         check_stop()
         with measure('chapter assembly'):
             audio, silence = engine.assemble(chunks, recordings, model.sr)

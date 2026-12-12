@@ -91,7 +91,12 @@ class EngineRecoveryTests(unittest.TestCase):
                             raise self.engine.OverlongGeneration('simulated limit')
                         return torch.full((1, 24000//2), .15)
                     with patch.object(self.engine, 'capped_generate', side_effect=pretend):
-                        audio = self.engine.generate_cached(object(), 'failing phrase', 24000)
+                        metrics = {}
+                        audio = self.engine.generate_cached(object(), 'failing phrase', 24000, metrics=metrics)
+                        self.assertEqual(metrics, {'source': 'recovered', 'retries': 2})
+                        cached = {}
+                        self.engine.generate_cached(object(), 'failing phrase', 24000, metrics=cached)
+                        self.assertEqual(cached, {'source': 'cached'})
                         self.assertGreater(audio.shape[-1], 24000)
                         self.assertIn('failing', calls)
                         cache = path / (self.engine.cache_key('failing phrase') + '.wav')

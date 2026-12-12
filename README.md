@@ -4,7 +4,30 @@
 
 AudiobookAI Studio imports DRM-free EPUBs, turns selected chapters into narrated WAVs, and exports chapter-marked M4B audiobooks. It is designed for long-running conversions on local hardware: audio chunks are cached, interrupted jobs can resume, and completed chapters can be reviewed and repaired without generating an entire book again.
 
-> **Project status:** Personal-use / in-development software (current application: **Studio V2.18.2**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
+> **Project status:** Personal-use / in-development software (current application: **Studio V2.19.0**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
+
+## Narration Insights
+
+Open **Narration Insights** above the queue log during a conversion. Leave the
+window open to follow the next job automatically. Select a saved attempt under
+**Compare with** to see the change in speed and cache percentage points.
+**Open Studio log** loads a detailed .txt or .log excerpt into either selector
+for this session. Load each excerpt separately. Overlapping excerpts can share
+most of their data, and changing chunk size can change which text hits cache.
+
+Speed is total fresh speech duration divided by total elapsed time for those
+chunks. At 0.92×, an hour of fresh speech takes about 65 minutes before assembly
+and export. Older logs only report successful attempt times. The live measurement
+includes failed attempts preceding a successful chunk. Retry counts include
+failed attempts on completed chunks. Split recoveries, edited takes, unknown
+outcomes and fully reused chapters are separate. A dash means no eligible data.
+
+Studio saves one local JSON summary per ended attempt in
+`output/diagnostics/insights/`, including the output name, time, status and
+section totals. The picker loads the latest 100 on opening. Delete old summaries
+from this directory to remove them. Imported logs stay in memory. **Export CSV**
+writes the selected run with a totals row followed by section rows. No book text
+or voice samples are copied into these reports.
 
 ## Features
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.19.0 — Narration Insights
+
+- Compare live and saved queue attempts by section, including speed, cache reuse, retries, split recoveries and edited takes.
+- Read older detailed Studio logs and export measurements to CSV.
+- Report actual audio source and duration in converter events.
+
 ## 2.18.2 — Default to 22-word chunks
 
 - Raise the default chunk maximum and short-sentence merge target to 22 words.
