@@ -4,7 +4,49 @@
 
 AudiobookAI Studio imports DRM-free EPUBs, turns selected chapters into narrated WAVs, and exports chapter-marked M4B audiobooks. It is designed for long-running conversions on local hardware: audio chunks are cached, interrupted jobs can resume, and completed chapters can be reviewed and repaired without generating an entire book again.
 
-> **Project status:** Personal-use / in-development software (current application: **Studio V2.19.0**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
+> **Project status:** Personal-use / in-development software (current application: **Studio V3.0.0**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
+
+## Plan a book in Studio 3
+
+1. Choose an EPUB, narrator and delivery mode on **Generate**. Open **Book Planner**.
+2. **Remaining story** starts with numbered story chapters, falling back to all sections
+   if none match. It skips jobs in progress and available exports for this edition.
+   Review prologues, epilogues and unnumbered chapters with **All** or bring in
+   the checked rows with **Generate selection**. Search hides rows without unchecking them.
+3. Set the maximum estimated minutes per part and the reading pace. For example,
+   120 minutes at 130 words/minute allows 15,600 words. When matching V3 chapter
+   recordings are available, use the measured pace button to calibrate the estimate.
+   Reading speed predicts listening time. GPU throughput is shown in Narration Insights.
+4. Mark **Start part** to force a break before an included chapter. Within each
+   group Studio minimizes the number of parts and then the longest part by word
+   count. Oversized chapters stay intact and get a warning. Pauses and delivery
+   can push real audio over the estimate.
+5. Check section text, pronunciation substitutions and output names. **Save plan**
+   remembers the selection, breaks and timing locally for this book and performance.
+   **Restore plan** checks saved positions against the loaded text. Review coverage
+   again after restoring. Use **Add planned parts** to submit the entire batch.
+   Starting the queue also runs earlier pending jobs in order.
+
+### Updating an ongoing serial
+
+After replacing the EPUB at the same path while Studio is open, choose
+**Generate → Check for updates**. Compare the file against the currently loaded
+edition, review affected job IDs and refresh to select added and changed positions.
+Inserting or moving a chapter can change every subsequent position. The comparison
+uses reading order. It does not automatically move recordings or edit queued jobs.
+
+New desktop jobs store SHA-256 fingerprints of selected titles and text alongside
+the frozen pronunciation rules. Before convert or resume, the converter checks
+those sections. Appending unrelated chapters is fine. For a mismatch, restore
+the old file or refresh the book and queue a reviewed replacement. Older and
+mobile-created jobs without fingerprints retain their existing behavior. Legacy
+export receipts show file presence, not a text match. Use Finish Book for full
+coverage and audio checks.
+
+A failed multi-part submission rolls back queue rows together. Immutable snapshot
+files already written stay reserved so later jobs cannot reuse their IDs.
+No database migration, model download or new dependency is needed for this update.
+The existing launcher remains `scripts/audiobook_gui_v2.py`.
 
 ## Narration Insights
 

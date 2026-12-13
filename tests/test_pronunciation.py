@@ -142,7 +142,7 @@ class PronunciationTests(unittest.TestCase):
         gui = (SCRIPTS / 'audiobook_gui_v2.py').read_text()
         converter = (SCRIPTS / 'epub_to_audiobook_v7_studio.py').read_text()
         editor = (SCRIPTS / 'audiobookai_editor.py').read_text()
-        self.assertIn('snapshot_for_job(new_job_id', gui)
+        self.assertIn('submit(self.store, book, voice, mode, folder, parts, hashes', gui)
         self.assertIn('snapshot_path_for_job(job_id)', gui)
         self.assertIn('"pronunciation_snapshot"', converter)
         self.assertIn("get('pronunciation_snapshot')", editor)
