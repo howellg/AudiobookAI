@@ -4,7 +4,26 @@
 
 AudiobookAI Studio imports DRM-free EPUBs, turns selected chapters into narrated WAVs, and exports chapter-marked M4B audiobooks. It is designed for long-running conversions on local hardware: audio chunks are cached, interrupted jobs can resume, and completed chapters can be reviewed and repaired without generating an entire book again.
 
-> **Project status:** Personal-use / in-development software (current application: **Studio V3.0.0**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. A clean install on other computers and operating systems is **not yet validated**. This repository is source code, not a standalone AppImage or packaged installer.
+> **Project status:** Personal-use / in-development software (current application: **Studio V3.1.0**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. CPU and CUDA setup have been tested on Arch Linux. Other desktops may need additional system packages. This repository is source code, not a standalone AppImage or packaged installer.
+
+## Getting started on Linux
+
+On an x86-64 Linux desktop with glibc 2.34+, Bash, Git and Python 3, run as your normal user:
+
+```bash
+git clone https://github.com/howellg/AudiobookAI.git
+cd AudiobookAI
+./install.sh
+```
+
+Already have the checkout? Run **`./install.sh`** from that folder. Setup checks an existing
+environment first. New installations use Python 3.11, select NVIDIA CUDA 12.4 or CPU,
+verify package hashes and create an application menu entry. To preview without changes,
+run `./install.sh --dry-run`. See [installation options](INSTALL.md#automated-linux-setup).
+
+Open **AudiobookAI Studio** from your application menu or run `./audiobookai`.
+Use **Settings → Chatterbox models → Download missing files** and **Generate → Import WAV**
+before your first book. Use `./audiobookai doctor` to check software and model availability offline.
 
 ## Plan a book in Studio 3
 
@@ -115,25 +134,11 @@ or voice samples are copied into these reports.
 
 **Not implemented yet:** sample-accurate or word-level forced-aligned EPUB synchronization, and one-click cross-platform installation.
 
-## Getting started
-
-See **[INSTALL.md](INSTALL.md)** for complete Linux setup, including Python 3.11, Chatterbox/PyTorch, FFmpeg, optional MySQL, a KDE desktop launcher, and troubleshooting.
-
-**Already have a working Chatterbox environment?** Use it rather than recreating it:
-
-```fish
-cd ~/AudiobookAI
-source .venv-chatterbox/bin/activate.fish
-python scripts/audiobook_gui_v2.py
-```
-
-For a fresh clone, follow [INSTALL.md](INSTALL.md) first. You must provide your own DRM-free EPUB and at least one suitable narrator WAV; neither is distributed with this repository.
-
-### Model downloads and offline use (V2.10.1)
+## Model downloads and offline use
 
 On a new installation, connect to the internet and use **Settings → Chatterbox models → Download missing files…** before generating for the first time. Once all five model files are cached, the normal converter works without internet access. The initial model download is approximately 3 GB.
 
-You can check the cache without connecting to the internet:
+For the Python commands below, use the Studio environment. Managed installs can replace `python` with `.venv-studio/current/bin/python`. You can check the cache without connecting to the internet:
 
 ```fish
 python scripts/audiobookai_models.py check
@@ -441,7 +446,7 @@ If you move the source EPUB, **Generate** now clears its previous chapter select
 
 ## Typical workflow
 
-1. Start the desktop application (`python scripts/audiobook_gui_v2.py`).
+1. Start the desktop application (`./audiobookai`).
 2. Under **Library**, import an EPUB. Inspect the detected sections; an EPUB section number may differ from its printed chapter number.
 3. Under **Generate**, select sections, choose a narrator WAV, set a batch size, and add parts to the queue.
 4. Under **Queue**, start or resume generation. A clean stop preserves completed cached speech.
@@ -537,10 +542,10 @@ The tests cover storage migration, narrator isolation, queue selection, cache sa
 ## Requirements and compatibility
 
 - Linux desktop with Qt/PySide6 (developed on KDE Plasma / Wayland).
-- **Python 3.11** recommended for compatibility with the original Chatterbox setup.
+- **Python 3.11** for Studio, provisioned by the installer.
 - FFmpeg and FFprobe installed and on `PATH`.
 - Chatterbox TTS, PyTorch, TorchAudio, **PySide6 6.11.2**, EbookLib, Beautiful Soup, lxml, NumPy, and SoundFile.
-- A suitable GPU is strongly recommended for long books. This project has been exercised with NVIDIA CUDA on a **4 GB GTX 1650**; AMD ROCm, CPU-only operation, Windows, and macOS are **not validated** by this repository.
+- A suitable GPU is strongly recommended for long books. This project has been exercised with NVIDIA CUDA on a **4 GB GTX 1650**; The CPU profile is installation-tested. Long CPU narrations, AMD ROCm, Windows and macOS remain unvalidated.
 - MySQL is optional; it is **not** required for importing, converting, or playing audiobooks.
 
 Installation details: **[INSTALL.md](INSTALL.md)**. Chatterbox upstream: https://github.com/resemble-ai/chatterbox. PyTorch platform-specific installation selector: https://pytorch.org/get-started/locally/.
@@ -555,7 +560,7 @@ This project is not affiliated with Resemble AI or the authors, publishers, and 
 
 AudiobookAI's original source code and documentation are available under the **[MIT License](LICENSE)**. This permission applies to the original project code, **not** to third-party EPUBs, narrator recordings, generated audio, downloaded model weights, or dependencies. Those materials retain their own licenses and rights. The Chatterbox TTS dependency is maintained separately by Resemble AI.
 
-Dependency requirements are declared in [`pyproject.toml`](pyproject.toml). **The repository does not yet include a tested `uv.lock`**: a fully reproducible GPU installation requires validating and locking the PyTorch/CUDA/Chatterbox versions on an actual supported machine. See [INSTALL.md](INSTALL.md#dependency-manifest-and-locking).
+Dependency requirements are declared in [`pyproject.toml`](pyproject.toml). Linux installations use [two hash-locked dependency sets](installer/) for CPU and CUDA. See [INSTALL.md](INSTALL.md#dependency-manifest-and-locking).
 
 Bug reports should include the OS, Python/PyTorch versions, GPU, relevant (redacted) logs, and a small reproducible test case. Never attach copyrighted EPUBs, narrator recordings, credentials, or full audiobook outputs to issues.
 

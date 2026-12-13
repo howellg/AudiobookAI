@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+envdir="$root/.venv-studio/current"
+if [[ ! -L "$envdir" && ! -e "$envdir" ]]; then
+    envdir="$root/.venv-chatterbox"
+    if [[ ! -x "$envdir/bin/python" ]]; then envdir="$root/.venv"; fi
+fi
+if [[ ! -x "$envdir/bin/python" ]]; then
+    echo "Studio environment missing. Run $root/install.sh first." >&2
+    exit 1
+fi
+# Pin this process and its converter children to the same environment.
+python="$(readlink -f -- "$envdir")/bin/python"
+unset PYTHONHOME PYTHONPATH
+export PYTHONNOUSERSITE=1
+if [[ "${1:-}" == doctor ]]; then
+    exec "$python" "$root/installer/check.py" auto
+fi
+exec "$python" "$root/scripts/audiobook_gui_v2.py" "$@"

@@ -1,8 +1,67 @@
 # Installing AudiobookAI Studio
 
-This guide covers a **source installation on Linux**, with tested development context on **Arch Linux / KDE Plasma / NVIDIA CUDA**. The repository does not currently include a packaged executable or automated first-run installer.
-
 [← Back to README](README.md)
+
+## Automated Linux setup
+
+Use an x86-64 Linux desktop with glibc 2.34 or newer, Bash, Git and system
+Python 3.9 or newer. Run as your desktop user. The installer provisions Python
+3.11 for Studio and can download a checksum-verified copy of uv into this checkout.
+
+```bash
+git clone https://github.com/howellg/AudiobookAI.git
+cd AudiobookAI
+./install.sh
+```
+
+If already cloned, use the last command in that folder. You can start from
+Fish, Bash or Zsh. Activation is unnecessary. The installer checks FFmpeg,
+FFprobe and Qt libraries, shows missing package commands and asks before using
+sudo. Package mappings cover Arch, Debian, Ubuntu, Linux Mint and Fedora.
+Only Arch was tested locally. Install GPU drivers separately. Use a current
+NVIDIA driver compatible with CUDA 12.4, or choose CPU explicitly. Allow at
+least 3 GiB for CPU or 9 GiB for CUDA, plus the package cache, models and audio.
+
+| Option | Behavior |
+| --- | --- |
+| `--dry-run` | Report hardware, missing packages and install plan without writing. |
+| `--backend cpu` | Choose the CPU-only environment, including on NVIDIA machines. |
+| `--backend cuda` | Choose CUDA 12.4 and require a working CUDA device. |
+| `--models` | Also fetch missing Chatterbox weights (about 3 GB). |
+| `--no-system` | Report missing system requirements without invoking sudo. |
+| `--yes` | Approve installation of missing operating system packages. |
+| `--no-desktop` | Skip the application menu entry. |
+| `--no-launch` | Set up without opening Studio. |
+| `--offline` | Use locally available Python, uv and cached wheels only. |
+
+After setup, open **AudiobookAI Studio** from the application menu or run
+`./audiobookai`. Unless you used `--models`, visit **Settings → Chatterbox models →
+Download missing files**. Import a narrator using **Generate → Import WAV**, then
+try one short section of a DRM-free EPUB. Run `./audiobookai doctor` for offline
+checks. This tests imports, FFmpeg/AAC, Qt offscreen and GPU visibility. Missing
+weights, narrator files and an unavailable cache drive are reported separately.
+The check does not generate speech, open the queue or test audio playback.
+
+### Existing installations and upgrades
+
+Auto mode reuses the last managed profile, or checks `.venv-chatterbox` and then
+`.venv` in that order. A failed legacy check stops setup. Explicitly choose
+`--backend cpu` or `--backend cuda` to build a separate environment. A managed
+profile lives under `.venv-studio/` with a directory per lock digest. Reruns check
+the selected environment. The launcher switches only after verification. Failed
+downloads can be retried by rerunning the command. Existing launchers created
+manually at `~/.local/share/applications/audiobookai-studio.desktop` are backed up
+with a `.pre-studio` suffix before replacement. The data directory follows
+`XDG_DATA_HOME` when set. No user books, cache links or voice files are replaced.
+
+To update, finish active jobs, close Studio, run `git pull --ff-only` and then
+`./install.sh`. Keep the checkout in place. Virtual environments and shortcuts
+contain absolute paths. For direct Python commands below use
+`.venv-studio/current/bin/python` after automated setup.
+
+## Manual setup (alternative)
+
+Skip sections 0–4 if you used the installer.
 
 ## 0. Before you start
 
@@ -14,7 +73,7 @@ You will need:
 - A **WAV reference recording** you are permitted to use as a narrator sample. This is not bundled in the repository.
 - Sufficient storage for model dependencies, cached speech, chapter WAVs, and final M4Bs. Large books can create many intermediate files.
 
-**Python 3.11 is recommended and required by the current `pyproject.toml` manifest.** The project was developed against a Python 3.11 Chatterbox environment. Dependencies are now declared, but a **tested lockfile has not been committed yet**; clean installs may require GPU-specific troubleshooting. **Use PySide6 6.11.2 rather than 6.12.0.** Long-running GUI sessions on the original developer machine repeatedly crashed with a native `none_dealloc` error under 6.12.0 and have shown substantially improved stability after downgrading to 6.11.2. This is a tested workaround, not a proven upstream root cause.
+Studio runs on Python 3.11. **Use PySide6 6.11.2 rather than 6.12.0.** Long-running GUI sessions on the original developer machine repeatedly crashed with a native `none_dealloc` error under 6.12.0 and have shown substantially improved stability after downgrading to 6.11.2. This is a tested workaround, not a proven upstream root cause.
 
 > **If AudiobookAI already runs on your computer:** Do **not** delete `.venv-chatterbox/`, `output/`, `books/`, or `voices/`, and do not blindly reinstall PyTorch. Skip to [Start the application](#5-start-the-application) using your existing virtual environment.
 
@@ -96,20 +155,11 @@ The executable should live inside the repository's `.venv-chatterbox/` directory
 | `tts` | `chatterbox-tts==0.1.7` and its upstream dependencies | Speech generation, Torch, TorchAudio |
 | `mysql` | `mysql-connector-python`, `keyring` | Optional MySQL metadata mirror / credential storage |
 
-For a **new checkout and disposable environment only**, you can use uv's project workflow instead of the manual commands below:
-
-```bash
-uv python install 3.11
-uv sync --python 3.11 --extra tts --extra mysql
-# uv creates .venv/ by default, not .venv-chatterbox/
-source .venv/bin/activate       # Bash/Zsh
-# source .venv/bin/activate.fish # Fish
-python scripts/audiobook_gui_v2.py
-```
-
-**Do not run `uv sync` in your current working Chatterbox environment without a backup.** It may change Torch/CUDA packages or remove dependencies not listed in the project. The `tts` extra currently selects upstream Chatterbox **0.1.7**, which has **not** been verified against V7 Smooth on the developer's GTX 1650. You can keep the proven manual setup below instead.
-
-`pyproject.toml` expresses direct dependency constraints, **not exact transitive reproducibility**. After validating a fresh installation on your hardware, generate and review a `uv.lock` (`uv lock`), then commit it as a separate change. On later fresh installs, `uv sync --locked --extra tts --extra mysql` can reproduce the resolved Python dependencies for the same platform, subject to GPU drivers and model downloads. Keep the model and platform dependencies in mind. For a snapshot of the **existing working environment** without modifying it, run `uv pip freeze > requirements-tested.txt`, inspect the file for any private paths or URLs, and decide whether to commit it as a hardware-specific reference.
+The installer uses [CPU](installer/linux-cpu.txt) and [CUDA 12.4](installer/linux-cu124.txt)
+requirements locks with SHA-256 hashes, including the optional MySQL client and
+keyring. MySQL remains disabled by default. Python patch versions, drivers, OS
+packages and model files are outside these locks. The following manual commands
+are an alternative for custom environments and can resolve different dependencies.
 
 ### 4.1 Chatterbox, PyTorch, and audio generation
 
@@ -198,10 +248,10 @@ There are no example copyrighted books in the repository.
 
 ## 5. Start the application
 
-With the virtual environment activated and from the repository root:
+From the repository root:
 
 ```bash
-python scripts/audiobook_gui_v2.py
+./audiobookai
 ```
 
 The application creates its local SQLite database under `output/audiobookai_studio.sqlite3` as needed.
@@ -509,7 +559,7 @@ Never put real passwords in `sql/setup_mysql.sql`, source files, or a Git commit
 
 ## 7. Optional: KDE Plasma application launcher
 
-After verifying that the app launches correctly in a terminal, create a desktop entry for your user. The following commands assume you cloned the repository to `~/AudiobookAI`:
+Automated setup already installs this shortcut. For manual setups only, create a desktop entry for your user. The following commands assume you cloned the repository to `~/AudiobookAI`:
 
 ```bash
 mkdir -p ~/.local/share/applications
@@ -564,7 +614,7 @@ To update a Git checkout **without changing the audio/cache folders**:
 cd ~/AudiobookAI
 git status
 # Back up locally modified source files before merging updates.
-git pull
+git pull --ff-only
 ```
 
 Before any significant upgrade, close active conversions and back up the SQLite database, your narrator WAVs, and edited-take metadata. Do not delete `output/` or `voices/` to fix a Git problem.
@@ -600,7 +650,7 @@ When filing a bug report, **redact passwords, credentials, private filenames, an
 
 The project's [MIT license](LICENSE) applies only to original source and documentation. It does not give permission to redistribute book content, reference narrator voices, generated audiobooks, or third-party models. The `pyproject.toml` is a dependency manifest, **not** a ready-to-distribute standalone package.
 
-This repository presently documents a **Linux source install**, not a universal turnkey installer. AMD ROCm, CPU-only, Windows, macOS, a bundled read-along EPUB reader, and distributable AppImage packaging are not yet validated or shipped in this source archive.
+This repository presently documents a **Linux source install**, not a universal turnkey installer. AMD ROCm, Windows, macOS and distributable AppImage packaging are not yet validated or shipped in this source archive.
 
 [← Back to README](README.md)
 

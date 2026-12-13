@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.0 — Linux installer and desktop launcher
+
+- Set up CPU or NVIDIA CUDA 12.4 environments with Python 3.11 and hash-locked wheels.
+- Reuse working legacy environments, check new installs before switching, and support offline reruns.
+- Add a desktop menu entry, the `./audiobookai` launcher and `./audiobookai doctor` checks.
+- Preview setup with `./install.sh --dry-run` and optionally fetch models with `--models`.
+
 ## 3.0.0 — Book Planner and revised EPUBs
 
 - Plan duration-balanced parts with manual chapter boundaries, edition-specific
