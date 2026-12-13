@@ -265,7 +265,7 @@ def split_for_retry(text: str) -> tuple[str, str]:
 
 
 def generate_cached(model, text: str, sr: int, depth: int = 0,
-                    force: bool = False, cache_write: bool = True) -> torch.Tensor:
+                    force: bool = False, cache_write: bool = True, metrics=None) -> torch.Tensor:
     """Resilient raw narration with non-destructive editor take support.
 
     Normal TTS and acoustic settings are unchanged. On model failure only,
@@ -297,6 +297,8 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
                 print('Using cached audio.', flush=True)
                 if cache_write and not force:
                     record_cache_use(path, text)
+                if metrics is not None:
+                    metrics["source"] = "cached"
                 return raw
             print(f'Unusable cached chunk ({assessment["flags"]}); regenerating.', flush=True)
             if cache_write:
@@ -332,9 +334,13 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
                 finally:
                     temp.unlink(missing_ok=True)
             print(f'Generated {raw.shape[-1]/sr:.2f}s in {time.monotonic()-started:.2f}s', flush=True)
+            if metrics is not None:
+                metrics["source"] = "fresh"
             return raw
         # A bad sample is retried and, if needed, recursively split—not silently omitted.
         except (torch.OutOfMemoryError, OverlongGeneration, ValueError, RuntimeError) as error:
+            if metrics is not None:
+                metrics["retries"] = metrics.get("retries", 0) + 1
             last_error = error
             print(f'{type(error).__name__}: attempt {attempt+1}/{tries} failed: {error}', flush=True)
             gc.collect()
@@ -348,8 +354,8 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
         left, right = split_for_retry(text)
         if left.strip() and right.strip():
             print(f'Automatic recovery: splitting into {len(left.split())}+{len(right.split())} words', flush=True)
-            a = generate_cached(model, left, sr, depth+1, force=force, cache_write=cache_write)
-            b = generate_cached(model, right, sr, depth+1, force=force, cache_write=cache_write)
+            a = generate_cached(model, left, sr, depth+1, force=force, cache_write=cache_write, metrics=metrics)
+            b = generate_cached(model, right, sr, depth+1, force=force, cache_write=cache_write, metrics=metrics)
             joined = torch.cat((a, torch.zeros((a.shape[0], round(.18*sr))), b), dim=-1)
             if cache_write:
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -361,6 +367,8 @@ def generate_cached(model, text: str, sr: int, depth: int = 0,
                     record_cache_use(path, text)
                 finally:
                     temp.unlink(missing_ok=True)
+            if metrics is not None:
+                metrics["source"] = "recovered"
             return joined
     raise RuntimeError(
         f'Automatic recovery exhausted for chunk {text[:90]!r}: {last_error}. '

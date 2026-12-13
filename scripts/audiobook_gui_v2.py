@@ -15,6 +15,8 @@ queryable mirror, so MySQL outages do not interrupt narration or the queue.
 # MAINTAINER NOTE: Current PySide6 desktop application for importing EPUBs, queueing narration, reviewing audio, and managing optional sync.
 from __future__ import annotations
 
+from audiobookai_insights import Run
+
 import importlib.util
 import hashlib
 import io
@@ -255,7 +257,7 @@ class Studio(QMainWindow):
     def __init__(self):
         """Create the window, restore saved preferences, open SQLite, and wire the pages and timers."""
         super().__init__()
-        self.setWindowTitle('AudiobookAI Studio — V2.18.2')
+        self.setWindowTitle('AudiobookAI Studio — V2.19.0')
         self.resize(1330, 900)
         self.prefs = QSettings('AudiobookAI', 'Studio')
         # Notification configuration is an ignored, mode-0600 local file.
@@ -367,7 +369,7 @@ class Studio(QMainWindow):
         nav.setContentsMargins(16, 23, 16, 18)
         nav.setSpacing(7)
         nav.addWidget(title_label('AudiobookAI', 16))
-        version = QLabel('STUDIO  /  V2.18.2 · V7 SMOOTH')
+        version = QLabel('STUDIO  /  V2.19.0 · V7 SMOOTH')
         version.setObjectName('muted')
         nav.addWidget(version)
         nav.addSpacing(20)
@@ -879,6 +881,8 @@ class Studio(QMainWindow):
         logbar = QHBoxLayout()
         logbar.addWidget(QLabel('Recent generation messages'))
         logbar.addStretch()
+        logbar.addWidget(mk_button('Narration Insights', self.open_insights,
+                                   'Compare fresh narration speed and cache reuse'))
         self.log_mode_button = mk_button(
             'Compact view' if self.log_detailed else 'Detailed view',
             self.toggle_log_mode,
@@ -3142,6 +3146,25 @@ class Studio(QMainWindow):
         if pending:
             self.logs.appendPlainText(pending)
 
+    def open_insights(self):
+        from audiobookai_insights_ui import Insights
+        dialog = self.findChild(Insights)
+        if dialog is None:
+            dialog = Insights(self)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def finish_insights(self, status):
+        run = getattr(self, 'insights_run', None)
+        if run is None or run.status != 'Running':
+            return
+        run.status = status
+        try:
+            run.save(self.diagnostic_dir / 'insights')
+        except (OSError, ValueError) as exc:
+            self.write_log(f'Could not save narration measurements: {exc}')
+
     def toggle_log_mode(self):
         """Switch detailed chunk output on/off without losing session history."""
         self.log_detailed = not self.log_detailed
@@ -3916,7 +3939,7 @@ class Studio(QMainWindow):
             'queue_activity': list(activity.events)[-12:],
             'queue_status': activity.status,
             'export_percent': activity.export_percent if activity.phase == 'exporting' else None,
-            'version': '2.18.2', 'run_queue': bool(self.run_queue),
+            'version': '2.19.0', 'run_queue': bool(self.run_queue),
             'waiting_storage': bool(self.storage_waiting),
             'active': ({
                 'id': active['id'], 'name': active['name'],
@@ -4434,6 +4457,7 @@ class Studio(QMainWindow):
             detail += f' · Log: {self.active_job_log}'
         self.active_job_log = None
         Studio.set_queue_activity(self, 'failed', message, job_id)
+        Studio.finish_insights(self, 'Launch failed')
         self.active_title.setText('Converter failed to start — see queue activity')
         self.statusBar().showMessage(message)
         post_optional_alert(self, 'generation_failed')
@@ -4537,6 +4561,7 @@ class Studio(QMainWindow):
                 self.error('Missing narrator WAV', f'The saved narrator for this part is missing: {voice}')
                 return
             arguments.extend(['--voice', str(voice)])
+        self.insights_run = Run(job['output_name'])
         self.active_job_log = job_log_path(self.diagnostic_dir, job_id)
         self.diagnostic_lines.clear()
         Studio.set_queue_activity(self, 'launching', 'Preparing metadata backup', job_id)
@@ -4630,6 +4655,9 @@ class Studio(QMainWindow):
                 if self.chapter_text.text() != text:
                     self.chapter_text.setText(text)
             return
+        run = getattr(self, 'insights_run', None)
+        if run is not None and kind in ('chunk_done', 'chapter_done'):
+            run.record(event)
         previous_chunk = None
         if kind == 'plan':
             self.plan = {int(s['index']): s for s in event['sections']}
@@ -4654,7 +4682,7 @@ class Studio(QMainWindow):
                 if sample > 1.0:
                     self.chunk_durations.append(sample)
             duration = float(event.get('seconds') or 0)
-            source = 'edited take' if event.get('edited') else 'generated/cache'
+            source = 'edited take' if event.get('edited') else event.get('source', 'generated/cache')
             self.write_log(f'Section {idx}: chunk {self.current_chunk}/{self.current_total} '
                            f'complete · {duration:.1f}s · {source}',
                            gui=False, detailed=True)
@@ -4851,6 +4879,7 @@ class Studio(QMainWindow):
             self.write_log(f'Generation failed (exit code {exit_code}).')
             self.run_queue = False
             post_optional_alert(self, 'generation_failed')
+        Studio.finish_insights(self, 'Complete' if good else 'Interrupted' if stopped else 'Failed')
         self.write_log('Converter exited: ' + ('complete' if good else
             'interrupted' if stopped else f'failed (code {exit_code})'))
         self.active_job_log = None
