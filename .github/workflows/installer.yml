@@ -1,0 +1,39 @@
+name: Linux installer
+on:
+  pull_request:
+    paths:
+      - 'install.sh'
+      - 'audiobookai'
+      - 'installer/**'
+      - 'pyproject.toml'
+      - '.github/workflows/installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clean-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      XDG_DATA_HOME: ${{ github.workspace }}/.venv-desktop
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install desktop prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg desktop-file-utils libegl1 libgl1 libopengl0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xkb1 libxcb-randr0 libxcb-shape0 libxcb-xfixes0 libx11-xcb1
+      - name: Install from CPU lock and verify the shortcut
+        run: |
+          ./install.sh --backend cpu --no-system --no-launch
+          desktop-file-validate "$XDG_DATA_HOME/applications/audiobookai-studio.desktop"
+      - name: Repeat offline and check the selected runtime
+        run: |
+          ./install.sh --offline --no-launch
+          ./audiobookai doctor
+          .venv-studio/current/bin/python -m unittest discover -s tests -v

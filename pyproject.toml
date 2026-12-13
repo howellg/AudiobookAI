@@ -3,7 +3,7 @@
 
 [project]
 name = "audiobookai-studio"
-version = "3.0.0"
+version = "3.1.0"
 description = "Local EPUB-to-audiobook studio powered by Chatterbox TTS"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
@@ -31,8 +31,9 @@ dependencies = [
 
 [project.optional-dependencies]
 # These are opt-in because Torch/TorchAudio need the correct accelerator build.
-# Version 0.1.7 is the current upstream release, NOT yet GPU-verified with V7 Smooth.
-tts = ["chatterbox-tts==0.1.7"]
+# The Linux installer resolves the tts and mysql extras into separate CPU/CUDA locks.
+# Perth 1.0 imports pkg_resources at runtime and silently returns None without it.
+tts = ["chatterbox-tts==0.1.7", "setuptools==80.9.0"]
 # Local SQLite works without these packages.
 mysql = ["mysql-connector-python>=9,<10", "keyring>=25,<27"]
 
