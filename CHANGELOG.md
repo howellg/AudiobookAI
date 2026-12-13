@@ -1,11 +1,17 @@
 # Changelog
 
+[Installation and upgrades](INSTALL.md) · [Book Planner](README.md#plan-a-book-in-studio-3) · [Narration Insights](README.md#narration-insights)
+
 ## 3.1.0 — Linux installer and desktop launcher
 
 - Set up CPU or NVIDIA CUDA 12.4 environments with Python 3.11 and hash-locked wheels.
 - Reuse working legacy environments, check new installs before switching, and support offline reruns.
 - Add a desktop menu entry, the `./audiobookai` launcher and `./audiobookai doctor` checks.
-- Preview setup with `./install.sh --dry-run` and optionally fetch models with `--models`.
+- Preview setup with `./install.sh --dry-run`. Add `--models` during online setup to download missing Chatterbox files.
+- Pin PySide6 and Qt to 6.11.2 and include `setuptools==80.9.0` for Perth watermark support.
+- Verify clean CPU setup, desktop entry creation and offline reruns on Ubuntu CI.
+  Arch testing covered a short CPU speech sample and CUDA detection on a GTX 1650.
+  Live synthesis on the clean CUDA installation remains untested.
 
 ## 3.0.0 — Book Planner and revised EPUBs
 

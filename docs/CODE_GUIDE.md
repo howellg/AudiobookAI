@@ -1,12 +1,20 @@
 # AudiobookAI code walkthrough
 
-This guide accompanies the inline comments and Python docstrings. It describes the **V2.17.2 source tree** and the current verified workflows. Start here if you are reading or contributing to AudiobookAI for the first time.
+This guide follows **AudiobookAI Studio 3.1** from installation through queueing,
+synthesis and export. For the user workflow, see [first audiobook](../README.md#first-audiobook).
+For runtime requirements, see [installation](../INSTALL.md).
 
-## Start here: which scripts matter?
+## Entry points and modules
 
 | File | Responsibility |
 | --- | --- |
-| `scripts/audiobook_gui_v2.py` | Current PySide6 Studio window: Library, Generate, Queue, Review audio, Settings, Quality Control, Pronunciation, Archive, Read Along, and Finish Book |
+| `install.sh`, `installer/install.py` | Check system requirements, choose a CPU or CUDA environment and register the desktop launcher |
+| `installer/check.py` | Verify the selected runtime offline during setup and on `./audiobookai doctor` |
+| `audiobookai` | Resolve the selected environment and start Studio or the diagnostic check |
+| `scripts/audiobookai_planner.py`, `scripts/audiobookai_planner_ui.py` | Balance parts, preview coverage, compare revisions and submit a batch |
+| `scripts/audiobookai_insights.py`, `scripts/audiobookai_insights_ui.py` | Aggregate chunk events, compare attempts and export CSV reports |
+| `scripts/audiobookai_timing.py`, `scripts/audiobookai_benchmark.py` | Measure converter stages and compare chunk limits on fresh samples |
+| `scripts/audiobook_gui_v2.py` | PySide6 Studio window with Library, Generate, Book Planner, Queue, Narration Insights, Review audio, Settings, Quality Control, Pronunciation, Archive, Read Along, and Finish Book |
 | `scripts/epub_to_audiobook_v7_studio.py` | Current command-line backend invoked by Studio: EPUB extraction, chapter WAVs, JSON progress events, verified M4B exports |
 | `scripts/test_five_minutes_v7_smooth.py` | Active Chatterbox V7 Smooth engine (retains legacy filename): chunking, audio generation/retry, cache, silence handling, audio assembly |
 | `scripts/audiobookai_storage.py` | Persistent SQLite book/job/section/receipt records, migration, optional direct MySQL mirror implementation |
@@ -35,37 +43,52 @@ This guide accompanies the inline comments and Python docstrings. It describes t
 | `scripts/audiobookai_ntfy.py` | Optional background-thread `ntfy.sh` Android push alerts (queue/chapter completion, failures, stalls, SSD waits, QC attention) |
 | `tests/` | Automated offline regression suite covering engine recovery, storage, queue activity/preflight/reordering, exports, integrity, mobile, ntfy, cache manager, and offscreen GUI stability |
 
+## Planning and source revisions
+
+`balanced()` uses the target minutes and reading pace converted to a word limit.
+It respects manual breaks, minimizes the number of parts in each group and
+then minimizes the largest part by word count. A chapter over the limit stays
+intact. `coverage()` combines queue rows and completed-part receipts for the
+same book, narrator and delivery mode. A legacy export can prove file presence
+without proving that its text matches the current EPUB.
+
+`reserve()` previews names. Inside `Store.atomic('book_plan')`, `submit()` checks
+the preview again, verifies queue claims when supplied and inserts the jobs.
+A failure rolls back the batch. Snapshot files already written keep those job
+IDs reserved. Preserve this behavior when changing the queue schema.
+
+**Generate → Check for updates** compares the loaded EPUB with the file on disk
+by section position. New desktop jobs also save `section_hashes` for selected
+titles and text in `output/pronunciation/jobs/job_<id>.json`. The converter calls
+`verify_source()` before conversion or resume. Appending a chapter leaves earlier
+selections valid. Inserting one near the beginning can invalidate later positions.
+Older snapshots and mobile jobs without hashes skip this comparison.
+
 ## Narration pipeline
 
-```text
-EPUB file
-  |
-  v
-EPUB spine -> ordered Section objects -> paragraph text
-  |
-  v
-V7 phrase/sentence-aware Chunk objects
-  |
-  +----> deterministic voice/text/settings cache key
-  |          |
-  |          +--> compatible, valid WAV exists -> reuse recording
-  |          |
-  |          +--> cache missing/invalid -> Chatterbox TTS -> quality check
-  |                                            |
-  |                                            +--> retry / shorter chunks on failure
-  v
-Chunk WAVs (+ optional selected replacement takes)
-  |
-  v
-Chapter WAV assembly (boundary-sensitive pauses, peak attenuation)
-  |
-  v
-FFmpeg -> chapter-marked M4B part
-```
+1. The converter reads sections in EPUB spine order and applies the job's pronunciation rules.
+2. V7 Smooth splits spoken text at phrase and sentence boundaries with a 22-word target.
+3. For each chunk, reuse a valid cached recording or synthesize speech with Chatterbox.
+   Generation uses a 350-token cap. Failed attempts can trigger retries or shorter chunks.
+4. Assemble the chapter WAV from recordings and selected edits, applying pauses and peak attenuation.
+5. FFmpeg packages the chapters and markers into an M4B part.
 
-### Why the GPU runs outside the GUI
+### Converter process and progress events
 
-The Qt window starts the converter in a `QProcess`. The converter loads the large TTS model only when audio is needed, keeping the GUI separate from GPU generation and allowing clean stop/restart of jobs. The converter sends structured lines beginning with `AUDIOBOOKAI_EVENT `; ordinary stdout remains human-readable. Look at `consume_output()` and `progress_event()` in the GUI and `emit_event()` in the backend.
+The Qt window launches the converter in a `QProcess`. The converter loads
+Chatterbox when needed and can reuse narrator conditioning within the process.
+Follow `emit_event()` in the backend and `consume_output()` and `progress_event()`
+in the GUI. The `AUDIOBOOKAI_EVENT ` prefix distinguishes JSON events from log lines.
+
+### Narration Insights
+
+The `chunk_done` event carries `source`, `seconds`, `audio_seconds` and `retries`.
+Speed divides total fresh audio seconds by total elapsed seconds for those
+chunks, including retries. Cache reuse divides cached chunks by fresh plus
+cached chunks. Keep edited takes, split recoveries and whole-chapter reuse
+visible separately. Older log excerpts may only contain successful attempt times.
+Studio writes summaries to `output/diagnostics/insights/`. See
+[comparing attempts](../README.md#narration-insights) for the user workflow.
 
 ### Cache identity and narrator isolation
 
@@ -103,13 +126,21 @@ Each generated chapter can have a JSON chunk index mapping original text to cach
 
 ## Tests and suggested workflow
 
-From the repository root, in the same Python environment used by the app:
+After running `./install.sh`, use the selected interpreter from the repository root.
+For manual setups, substitute the Python executable that runs Studio.
 
 ```sh
-python -m compileall -q scripts tests
-python -m unittest discover -s tests -v
+./audiobookai doctor
+.venv-studio/current/bin/python -m compileall -q scripts installer tests
+QT_QPA_PLATFORM=offscreen .venv-studio/current/bin/python -m unittest discover -s tests -v
 ```
 
-Some tests use PyTorch, SoundFile/torchaudio, or FFmpeg even though they don't need a CUDA GPU; install the project's documented runtime dependencies before running them. The tests don't replace a full GUI session on a real KDE desktop.
+The offline tests use PyTorch, SoundFile, TorchAudio and FFmpeg. They can run
+without a GPU. The [installer workflow](../.github/workflows/installer.yml)
+also creates a clean Ubuntu CPU environment, validates the desktop entry and
+repeats setup offline. See [lock maintenance](../installer/README.md) before
+changing runtime dependencies.
 
-For a focused contribution, change one component, write a regression test, and run the complete suite. A changed narration algorithm also needs a short listening comparison; passing code tests alone cannot establish identical voice quality.
+Add a regression test for the affected component and run the full suite.
+For GUI changes, exercise the affected workflow on a desktop. For narration
+changes, compare short audio samples by ear as well as checking test results.

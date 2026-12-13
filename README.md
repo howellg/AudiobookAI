@@ -1,14 +1,14 @@
-# AudiobookAI Studio
+# AudiobookAI Studio 3.1.0
 
-**A local EPUB-to-audiobook desktop application built with Python, PySide6, and Chatterbox TTS.**
+Turn a DRM-free EPUB into chapter-marked M4B audiobooks on your Linux desktop.
+Studio uses Chatterbox TTS with the V7 Smooth narration engine. You can queue
+a book in parts, resume from saved audio and repair individual passages.
 
-AudiobookAI Studio imports DRM-free EPUBs, turns selected chapters into narrated WAVs, and exports chapter-marked M4B audiobooks. It is designed for long-running conversions on local hardware: audio chunks are cached, interrupted jobs can resume, and completed chapters can be reviewed and repaired without generating an entire book again.
-
-> **Project status:** Personal-use / in-development software (current application: **Studio V3.1.0**, using the **V7 Smooth** narration engine). Developed and exercised on **Arch Linux + KDE Plasma**, using an NVIDIA GTX 1650 with 4 GB VRAM. CPU and CUDA setup have been tested on Arch Linux. Other desktops may need additional system packages. This repository is source code, not a standalone AppImage or packaged installer.
+[Install or upgrade](INSTALL.md) · [Book Planner](#plan-a-book-in-studio-3) · [Narration Insights](#narration-insights) · [Troubleshooting](INSTALL.md#troubleshooting) · [Changelog](CHANGELOG.md) · [Code guide](docs/CODE_GUIDE.md)
 
 ## Getting started on Linux
 
-On an x86-64 Linux desktop with glibc 2.34+, Bash, Git and Python 3, run as your normal user:
+On an x86-64 Linux desktop with glibc 2.34+, Bash, Git and Python 3.9 or newer, run as your normal user:
 
 ```bash
 git clone https://github.com/howellg/AudiobookAI.git
@@ -16,7 +16,7 @@ cd AudiobookAI
 ./install.sh
 ```
 
-Already have the checkout? Run **`./install.sh`** from that folder. Setup checks an existing
+Already have a checkout? Follow [the upgrade steps](INSTALL.md#existing-installations-and-upgrades). Setup checks an existing
 environment first. New installations use Python 3.11, select NVIDIA CUDA 12.4 or CPU,
 verify package hashes and create an application menu entry. To preview without changes,
 run `./install.sh --dry-run`. See [installation options](INSTALL.md#automated-linux-setup).
@@ -24,6 +24,20 @@ run `./install.sh --dry-run`. See [installation options](INSTALL.md#automated-li
 Open **AudiobookAI Studio** from your application menu or run `./audiobookai`.
 Use **Settings → Chatterbox models → Download missing files** and **Generate → Import WAV**
 before your first book. Use `./audiobookai doctor` to check software and model availability offline.
+
+## First audiobook
+
+1. In **Library**, import an EPUB. Check the section numbers in **Generate**.
+   EPUB sections can include front matter and differ from printed chapter numbers.
+2. Select a narrator and optionally enable expressive dialogue. **Hear sample**
+   plays the reference WAV. Queue one short section to hear the synthesized voice.
+3. For a longer run, choose **Book Planner** for duration-based parts, or
+   **Add selection to queue** for a fixed number of sections per part.
+4. Open **Queue → Check entire queue** to review source files, narrator WAVs,
+   snapshots and storage estimates. Use **Start queue** for continuous processing.
+5. Check the finished audio in **Review audio** and investigate flags in
+   **Quality Control**. **Finish Book** shows gaps and verifies the combined M4B.
+   Use **Archive** for a separate copy with metadata or cover art.
 
 ## Plan a book in Studio 3
 
@@ -64,19 +78,19 @@ coverage and audio checks.
 
 A failed multi-part submission rolls back queue rows together. Immutable snapshot
 files already written stay reserved so later jobs cannot reuse their IDs.
-No database migration, model download or new dependency is needed for this update.
-The existing launcher remains `scripts/audiobook_gui_v2.py`.
 
 ## Narration Insights
 
-Open **Narration Insights** above the queue log during a conversion. Leave the
-window open to follow the next job automatically. Select a saved attempt under
+Find it on **Queue → Narration Insights**, above **Recent generation messages**.
+
+Leave the window open to follow the next job automatically. Select a saved attempt under
 **Compare with** to see the change in speed and cache percentage points.
 **Open Studio log** loads a detailed .txt or .log excerpt into either selector
 for this session. Load each excerpt separately. Overlapping excerpts can share
 most of their data, and changing chunk size can change which text hits cache.
 
-Speed is total fresh speech duration divided by total elapsed time for those
+Cache reuse is the percentage of fresh and cached chunks served from cache.
+Speed is total fresh speech duration divided by total elapsed time for fresh
 chunks. At 0.92×, an hour of fresh speech takes about 65 minutes before assembly
 and export. Older logs only report successful attempt times. The live measurement
 includes failed attempts preceding a successful chunk. Retry counts include
@@ -92,68 +106,37 @@ or voice samples are copied into these reports.
 
 ## Features
 
-- **V2.18.0 generation speed:** Prepare the narrator once per converter process and reuse its conditioning across chunks. Diagnostic logs report stage wall times. Timings include failed attempts, and nested stages overlap.
-
-- **EPUB import and chapter selection:** Browse books, inspect EPUB sections, filter chapters, enter ranges (`3-17, 20`), and queue a whole book in manageable parts.
-- **Selectable narrator WAVs:** Import a voice reference recording, preview it, and choose a narrator for each queued job. The app snapshots alternate narrators so later edits to the source WAV do not silently change pending jobs.
-- **V7 Smooth generation:** Chatterbox narration with conservative text chunking, protective token limits, and audio assembly with pauses.
-- **V2.17.0 Finish Book:** Select a narrator edition to review chapter coverage, scan existing WAVs, and export a complete M4B. The exporter checks the audio stream, chapter-marker count, and duration before publishing the file. Open Archive from the same page to set edition metadata and cover art.
-- **V2.16.0 queue preflight:** Open **Queue → Check entire queue…** before an overnight run. Studio checks each pending part’s EPUB and section selection, narrator WAV, and required pronunciation snapshot. It checks cache storage and estimates additional WAV and M4B space per filesystem. The report is advisory and leaves the queue and files untouched.
-- **V2.15.1 chapter notifications:** Enable **Notify when a chapter finishes** in **Settings → Android notifications**. Studio sends a generic ntfy alert after saving a new chapter WAV, before the part export. Chapters already saved before a resumed run are skipped. The private queue timeline shows the chapter details.
-- **V2.15.0 queue activity:** Studio and the private mobile dashboard show recent converter launches, M4B exports, completions, handoffs, and pauses. Part exports show actual FFmpeg progress. Enable the optional stall alert in **Settings → Android notifications**. Activity covers the current Studio session.
-- **V2.14.2 independent-model bug fixes:** Restore the automatic/interactive metadata-backup controls (whose missing label could prevent the next part from launching), fix expressive-mode archive exports, let chunk editor rebuild saved M4B parts after queue cleanup, guard second-GUI startup from corrupting active SQLite job status, harden nested transactions and cache indexing, and repair mobile request cancellation, narration-edition numbering, Unicode pronunciation rules, QC acknowledgments and smaller UI inconsistencies. The live V7 chunking/assembly algorithms are preserved while duplicate dead definitions are removed. See the external-audit report in docs/AUDIT_FINDINGS_2026_11_12.md.
-- **V2.14.1 continuous queue usability fix:** On the Queue page, **Start queue** runs every pending part automatically; **From selected** now also continues through the rest of the queue after that selected part, while **Run ONE part only** is an explicit separate action. A persistent queue-mode indicator shows continuous vs single-part vs paused/stopped, and the job log records automatic transitions. **Pause after part** and **Stop safely** still override continuation. The Generate-page **Start queue immediately** preference controls only whether generation begins as soon as parts are added, not what happens between parts once continuous mode is active. The mode is session-only: reopening Studio does not automatically start a queued audiobook.
-- **V2.14.0 Intelligent Cache Manager:** Settings includes an asynchronous, GPU-free cache inventory with narrator/voice and acoustic-settings profiles, historical chapter-index reconciliation, protected/unidentified WAV counts, an explicit age/scope preview, and an independently revalidated confirmation-only cleanup. New generation and cache hits record a small hashed-text metadata entry (no EPUB prose) into an ignored local SQLite catalog. Unknown files and all WAVs referenced by saved chunk indexes are protected. Engine/headless narration and cache scans/deletions share a nonblocking operation lock. No files are removed automatically. See [Safe cache management](#safe-cache-management-v2140).
-- **V2.13.0 automatic post-queue quality control:** After the last queued part finishes and its M4B/receipt are verified, optionally run the existing read-only CPU WAV scanner on the completed narrator editions. Automatic QC does not compete with TTS or edit audio, and reports critical errors vs review warnings in **Quality Control**. The scanner preserves issue review decisions separately as **Needs review / Reviewed / Dismissed**, resetting them if the underlying chapter/chunk audio changes. From the report, you can open the flagged chapter and focus a specific chunk in the editor. Enable slower deep chunk checks as needed. An optional generic ntfy alert fires once after an automatic QC batch if issues remain to review; previous V2.12.0 notification topics are preserved and the new alert setting is added automatically. See QC setup below.
-- **V2.12.0 optional ntfy.sh Android notifications:** Receive queue-finished, generation-failed, and cache-SSD-unavailable alerts via ntfy's hosted HTTPS service **without leaving Tailscale connected on your phone**. Generic, privacy-minded messages contain no book titles, paths, or diagnostics. Notifications send on background threads and never block Chatterbox or Qt. The 192-bit secret topic and settings are stored in ignored, user-readable-only `output/ntfy.json`. Enable/disable individual alerts, copy the topic and send a test from Settings. The ntfy.sh topic is public to anyone who knows its name; **treat the topic as a secret**. See Android setup below.
-- **V2.11.0 private phone dashboard:** A responsive, authenticated web dashboard (no new Python dependencies) displays live progress, job queue, ETA, logs, library and SSD status. Add and reorder jobs, select section ranges/part sizes/narrator/expressive mode, upload a new EPUB (24 MiB limit), start, safely pause after part, gracefully stop, retry, or clear queue entries. Studio remains the **single controller**: HTTP requests run through the Qt main thread so there is no competing converter or independent SQLite writer. The service binds to **127.0.0.1:8765**, is **off by default**, and requires a randomly generated access key. Reach it privately over HTTPS with **Tailscale Serve**, never Funnel. Studio must remain open and the laptop awake. See setup below.
-- **V2.10.5 clear entire queue:** **Queue → Clear entire queue…** removes all queue entries (queued, interrupted, failed, and completed) at once, even if a filter is active. A confirmation shows the number and statuses of affected parts, defaults to **No**, and cannot proceed while a converter is running or stopping. Only transient queue records are removed: imported EPUBs, saved M4Bs/WAVs, raw narration cache, frozen pronunciation snapshots, immutable completed-part receipts, and never-reused job IDs all remain. This is useful when choosing the wrong **Sections per part** count: after clearing, return to **Generate**, choose the correct size, and add the chapters again. Previously unfinished chapters will need requeueing; verified finished chapters remain recorded in the permanent history.
-- **V2.10.4 SSD cache preflight and recovery:** The GUI and headless runner now check the narration-cache directory and any external SSD symlink **before** marking a job running or launching Chatterbox. A missing mount pauses generation with the queued job preserved, rather than producing a repeated converter traceback or silently replacing the cache. Queue shows storage readiness and approximate free capacity, with **Check storage & resume** to resume the exact waiting job or the normal queue order after remounting. Optional **Auto-resume when SSD returns** (off by default, remembered across sessions) checks every 15 seconds **only while the current session is waiting for cache storage**. Manual Pause/Stop cancels pending auto-resume; launching Studio again does not automatically launch pending jobs. The headless runner exits with an actionable storage error while preserving the job's existing status. Cache inspection is read-only and does not mount drives or alter audio.
-- **V2.10.3 drag-and-drop stability hotfix:** Corrects a Qt-specific regression where QTableWidget's native MoveAction deleted source table cells *after* the application had already saved the new queue order and refreshed the view, leaving blank rows and misleading execution order. Dragging now uses a copy-only signal and delegates the actual reorder entirely to SQLite; a final refresh after the drag loop restores the table from the authoritative database. **Move up/down/end**, current-part generation, output files, caching, and saved queue metadata are unchanged. Blank rows in V2.10.2 were a display bug; reopen the GUI after finishing the current conversion to load the fix.
-- **V2.10.2 persistent queue reordering:** The Queue page now displays the **actual execution order, top to bottom**, instead of newest-first. Drag any pending job to another row, or select it and use **Move up**, **Move down**, or **Move to end**. Reordering is saved immediately in SQLite, survives restarts, and is honored at the next part boundary even while another job is generating. Running/stopping and finished jobs cannot be moved; filters must be cleared while rearranging. The existing MySQL mirror receives the position as metadata. **Start queue** during an active single-part run to allow the following queued parts to run automatically once that part finishes.
-- **V2.10.1 offline-first Chatterbox models:** The converter and standalone V7 engine set `HF_HUB_OFFLINE=1` by default *before Hugging Face libraries load*, so completed model downloads run entirely from the local cache without startup network checks. Existing explicit environment overrides remain respected. **Settings → Chatterbox models** adds **Check local models** (never uses internet), **Download missing files** (explicit online download) and **Refresh all model files** (explicit online refresh of about 3 GB). These run in a separate subprocess without altering your queued jobs, generated speech cache, EPUBs, or chapter WAVs. The app displays a useful missing-cache error when the models have not been downloaded; new installs must download the model before their first offline generation. Model updates do not automatically invalidate existing narration or regenerate speech.
-- **V2.10.0 experimental single-narrator acting:** On Generate, optionally check **Expressive dialogue · same narrator** before adding chapters to the queue. Chatterbox still uses exactly the selected narrator reference WAV, but applies a modest expressiveness adjustment to quoted-dialogue chunks recognized by the existing heuristic splitter. Normal prose and all default jobs retain their original acoustic settings and cache identities. The mode is frozen in each SQLite queue job and preserved by the headless runner and completed-part receipts. Expressive chapter WAVs/manifests are stored under `performances/expressive/` so they do not overwrite the ordinary narrator edition. Review, Read Along, Quality Control, Book Integrity, Archive, and full-book export can discover the separate edition. **Limitations:** This does not detect character identities, add character-specific pitches/accents, or necessarily classify embedded/multisentence dialogue perfectly; review a short sample before queueing a novel. The effect is not guaranteed to sound better for every reference voice.
-- **Resume and recovery:** Reuse cached speech chunks after interruptions; automatically retry and split chunks in some recoverable generation failures.
-- **Audio review and editing:** Inspect completed chapter audio, edit the spoken text for individual chunks, generate alternate takes, restore previous takes, and rebuild audio from saved recordings.
-- **M4B export:** Assemble completed chapter WAVs into AAC-encoded M4B files with chapter markers. Long books can be exported as separate parts.
-- **V2.6 Archive Manager (preview):** Build a separate chaptered complete edition with editable metadata, optional embedded cover art, and your chosen destination (including external drives) without rerunning TTS.
-- **V2.7 Read Along:** Play completed chapter WAVs with highlighted saved narration chunks, click a chunk to seek, and open its chapter in the existing audio editor, automatically refresh repaired chapters, and resume where you left off. Chunk timing is estimated rather than sample-accurate.
-- **V2.9.2 audiobook container compatibility:** All new M4B part and complete-book exports now declare an explicit `M4B ` major brand and audiobook media type (`media_type=2`), and use `faststart` to put chapter/index metadata ahead of large audio data. This targets Android audiobook players that misclassify `.m4b` files as ordinary M4A or struggle to read metadata at the end of multi-gigabyte files. Both Nero and QuickTime chapter structures are still written; no changes to narration or cache. For existing files, a lossless FFmpeg stream copy can add these flags without regenerating TTS. **Note:** Chapter recognition in any specific Android app still requires testing on that device.
-- **V2.9.1 complete M4B encoding progress:** Review Audio now displays a live progress bar for complete-book FFmpeg encoding, including percentage, audio time processed, elapsed time, approximate remaining time, and encoding speed (when reported). A compact indicator remains visible in the status bar when navigating elsewhere. The exporter uses FFmpeg's `-progress` timestamps and the chapter manifest's exact duration, reserves 100% for verified successful completion, and preserves the old M4B and chapter WAVs if encoding or final verification fails. Normal narration/part exports remain unchanged.
-- **V2.9.0 Book Completion & Integrity dashboard:** Dedicated sidebar page showing each imported book's narrator-specific recorded sections, queued/unfinished and missing/damaged chapters, completion percentage, expected section range with explicitly excluded EPUB front/back matter, saved part receipts and file availability, QC scan coverage/freshness, and complete M4B presence. Use **Verify final M4B** for an explicit FFprobe check of audio stream, chapter-marker count and expected duration; this is not a full decode or proof of matching speech content. Buttons open Review audio, Quality Control, and the existing full-book export workflow. Works with regenerated WAVs even after their original jobs were removed; does not modify narration.
-- **V2.8.9 complete-book recovery:** If the selected narrator's chapter manifest contains finished WAVs absent from saved-part history (for example, earlier chapters re-recorded with a new narrator), **Export complete audiobook** offers a choice between all recorded chapters and saved parts only. It checks WAV existence, EPUB numbering, narrator isolation, sample rates, and manifest sample counts; it preserves the usual unfinished-job block and coverage warnings. No TTS regeneration or database edits are required.
-- **V2.8.7 review fixes:** Stop displaying stale Generate chapters when an EPUB has moved or vanished; calculate a recent-pace ETA using fast cached chunks as well as generated chunks; warn about specific internal chapter gaps before either complete-book export flow, while permitting intentional omitted front/back matter; retain completed parts in Archive after clearing finished queue rows. No narration/cache format changes.
-- **Persistent queue:** Keep books, selected sections, jobs, and progress in a local SQLite database.
-- **V2.8.6 half-second progress and detailed logs:** Refresh the Queue progress display and batch GUI log updates every 500 ms. Use **Detailed view** to show every chunk's text, cache use, generation timing and completion; return to **Compact view** for chapter milestones and warnings. Switching views keeps recent session history; all converter chunk text is retained in job diagnostics. The stable PySide6 6.11.2 pin is unchanged.
-- **V2.8.5 elapsed clock:** Update elapsed time once per second only during an active conversion, without restoring the previously disabled always-on Qt monitor.
-- **V2.8.2 GUI stability and headless runner:** Reduce high-frequency Qt UI updates, defer FFmpeg playback initialization, and provide Qt-free overnight queue recovery. **PySide6 is pinned to 6.11.2** following repeatable native crashes on 6.12.0; the downgrade has shown substantially better long-run stability on the developer's machine, although the root cause is not confirmed.
-- **V2.8.1 hotfix:** Reserve new job IDs beyond all existing frozen pronunciation snapshots, even after deleting an old queue part.
-- **V2.8 Reliability & Recovery:** Safely requeue interrupted parts with dependency checks, keep per-job converter logs on disk, and make verified periodic backups of small project metadata.
-- **Optional MySQL mirror:** Synchronize library, chapter, and job metadata to a MySQL database for querying. SQLite remains the authoritative local store; audio itself stays on disk.
-- **Manual cache cleanup:** Verify narrator/settings metadata and saved chapter-index references before presenting candidate WAVs. Delete only after a fresh preview, explicit confirmation, and complete file-identity revalidation. Unidentified WAVs, indexed chunks, exports and narrator files remain protected.
-
-**Not implemented yet:** sample-accurate or word-level forced-aligned EPUB synchronization, and one-click cross-platform installation.
+| Task | Where to go |
+| --- | --- |
+| Plan an ongoing book | **Generate → Check for updates** compares EPUB revisions. [Book Planner](#plan-a-book-in-studio-3) tracks coverage by narrator and delivery mode. |
+| Fix names and dialogue | **Pronunciation** supports global and book-specific rules. Expressive dialogue changes delivery with the same narrator. |
+| Manage a long run | [Queue controls](#queue-controls) cover reordering, pausing and single-part generation. [Narration Insights](#narration-insights) compares speed and cache reuse. |
+| Check finished work | [Quality Control](#quality-control) flags audio for review. [Read Along](#read-along) follows saved chunks with approximate timing. |
+| Recover from interruptions | [Recovery and backups](#recovery-and-backups) and the [headless runner](#headless-runner) use the same local queue. |
+| Control storage | [Cache management](#cache-management) previews safe cleanup. [External SSD recovery](#external-ssd-cache) preserves the cache link. |
+| Monitor remotely | [Phone notifications](#phone-notifications) and the [private dashboard](#private-mobile-dashboard) are optional. |
+| Query library metadata | [MySQL](INSTALL.md#optional-mysql-synchronization) mirrors SQLite in one direction. Generation works without it. |
 
 ## Model downloads and offline use
 
-On a new installation, connect to the internet and use **Settings → Chatterbox models → Download missing files…** before generating for the first time. Once all five model files are cached, the normal converter works without internet access. The initial model download is approximately 3 GB.
+On a new installation, connect to the internet and use **Settings → Chatterbox models → Download missing files…** before generating for the first time. Once all five model files are cached, the normal converter works without internet access. The initial model download is approximately 3 GB. Skip this step if you ran `./install.sh --models` and `./audiobookai doctor` found all five files.
 
-For the Python commands below, use the Studio environment. Managed installs can replace `python` with `.venv-studio/current/bin/python`. You can check the cache without connecting to the internet:
+Check the model cache offline from the repository root after automated setup:
 
 ```fish
-python scripts/audiobookai_models.py check
+.venv-studio/current/bin/python scripts/audiobookai_models.py check
 ```
 
 Explicit online maintenance is also available without starting the GUI:
 
 ```fish
-python scripts/audiobookai_models.py download  # Fetch missing/latest required files
-python scripts/audiobookai_models.py refresh   # Force a fresh download of all model files
+.venv-studio/current/bin/python scripts/audiobookai_models.py download  # Fetch missing/latest required files
+.venv-studio/current/bin/python scripts/audiobookai_models.py refresh   # Force a fresh download of all model files
 ```
 
 These are optional maintenance commands: generation, EPUB import, and normal M4B export do not run them automatically. The application sets `HF_HUB_OFFLINE=1` as its default for generation; you can intentionally override this with `HF_HUB_OFFLINE=0`, but using the separate maintenance action is recommended.
 
-## Readable M4B part filenames and permanent completion history (V2.8.4)
+## Part filenames and completion history
 
 **Newly queued GUI parts** use names such as `A New Player in the Game - Part(9).m4b`.
 The book title and part number are all that appear in the filename. The exact
@@ -176,7 +159,7 @@ original parts after their queue entries have been deleted, provided required
 chapter WAVs and narrator snapshots remain accessible. The Generate page
 also displays the part numbers and saved section count.
 
-The first time an existing book is selected, Studio attempts to recover
+The first time an existing book is selected in a session, Studio attempts to recover
 older completed M4Bs whose queue entries were previously removed. It only
 imports unambiguous contiguous section ranges from **old-style filenames**
 and checks FFprobe audio, duration, and one chapter marker per section.
@@ -191,11 +174,15 @@ Back up the SQLite database alongside pronunciation snapshots when archiving
 work. Deleting queue entries does **not** remove M4Bs, WAVs or caches; deleting
 the SQLite database **does** lose the completion history.
 
-## Queue auto-continuation and single-part controls (V2.14.1)
+## Queue controls
+
+Reorder queued parts by dragging or using the move controls. Clear filters
+before rearranging. Studio saves the order in SQLite. Moving a job cannot
+preempt an active conversion or change its frozen narrator and rules.
 
 Open **Queue → Start queue** to process all remaining queued parts in
 SQLite execution order, including when you have split a book into
-one-section M4Bs. The new **From selected** button begins with the
+one-section M4Bs. The **From selected** button begins with the
 selected queued job and then continues through the remaining queue.
 The **Run ONE part only** button is the explicit manual single-part
 option, and **Pause after part** finishes the current M4B without
@@ -210,7 +197,7 @@ automatically begin generation, so you can inspect the queue first.
 A mobile dashboard's **Run selected** action remains intentionally
 single-part; **Start queue** continues automatically on both interfaces.
 
-## Safe cache management (V2.14.0)
+## Cache management
 
 **Settings → Intelligent raw cache manager** replaces the previous
 age-only Delete All/Old Raw WAVs control. The cache manager never
@@ -262,7 +249,7 @@ advanced scopes are for informed manual cleanup, not automatic
 garbage collection. This does not delete saved chapter WAVs, edited
 takes, finished M4Bs, EPUBs or narrator samples.
 
-## Automatic Quality Control and review history (V2.13.0)
+## Quality Control
 
 In **Quality Control**, the **Automatically inspect audio after the queue
 finishes** checkbox is enabled by default and remembered across restarts.
@@ -303,7 +290,7 @@ Waveform QC cannot reliably identify mispronunciations, incorrect words
 that sound natural, or every cut-off sentence. Always listen when
 deciding whether a warning needs repair.
 
-## Android push notifications using ntfy.sh (V2.12.0)
+## Phone notifications
 
 The desktop GUI can send **outgoing** notifications to the hosted ntfy.sh
 service over HTTPS. Your phone can receive them on Wi-Fi or mobile data
@@ -339,13 +326,12 @@ and restart to generate a new topic, then resubscribe the phone. Existing
 audio, queue and Tailscale configuration are unaffected. If the laptop has
 no internet, the alert is best-effort and the audiobook continues.
 
-## Private mobile dashboard (V2.11.0)
+## Private mobile dashboard
 
 The Android/iOS phone dashboard works while the desktop GUI is open. It
 is not a separate server-side converter, and requires no Flask installation.
 
-1. After the current conversion finishes, update and restart Studio.
-   Open **Settings → Mobile dashboard** and enable the local listener.
+1. Open **Settings → Mobile dashboard** and enable the local listener.
    It binds only to localhost port 8765. Use **Copy access key**.
 2. With Tailscale connected on the laptop, run:
 
@@ -375,13 +361,11 @@ refuses cross-origin writes, limits upload size, and runs only on
 localhost. All queue/database updates occur on the Qt main thread.
 Rotate the access key in Settings to revoke previous phone sessions.
 
-**Limitations:** Studio must remain running, with the laptop powered,
-awake and its SSD mounted. This initial version does not run independently
-when Studio is closed, or deliver push notifications when the browser
-is closed. Disable sharing with `tailscale serve off` if desired (this
-can also disable other services Tailscale is sharing).
+Studio must stay open with the laptop awake and storage mounted. For alerts
+while the phone browser is closed, configure [ntfy](#phone-notifications).
+`tailscale serve off` also affects other services shared by Tailscale.
 
-## Clearing the entire queue (V2.10.5)
+## Clearing the entire queue
 
 The **Clear finished jobs** button keeps unfinished parts and removes only
 verified finished queue rows. The separate **Clear entire queue…** button
@@ -401,9 +385,9 @@ job definitions, although the previously generated audio remains on disk;
 you will need to add those chapters to the queue again. Permanent completed
 part receipts and monotonically increasing job IDs survive.
 
-## External SSD narration cache (V2.10.4)
+## External SSD cache
 
-If output/narration_cache_v2 is a symlink to a removable SSD, keep it intact.
+If `output/narration_cache_v2` is a symlink to a removable SSD, keep it intact.
 **Do not remove or recreate the symlink when the drive is unmounted.**
 Studio checks the link and mount before starting each part; an unavailable
 drive leaves the job **Queued** and stops further automatic dispatch. Mount
@@ -424,7 +408,7 @@ continues to validate the cache when it actually begins work, and the
 headless runner performs the same preflight before changing the queued
 job's status.
 
-## Queue display modes (V2.8.6)
+## Queue display modes
 
 The Queue page offers a **Detailed view** button above Recent generation messages. In compact mode, the log contains chapter milestones, warnings, errors and export results while chapter/overall progress still updates every **0.5 seconds** when events arrive. Select Detailed view for the individual spoken-text chunks, `Generated … in …` timings, cache reuse lines and chunk-completion notifications. Click **Compact view** to return to a concise log. This display preference is remembered on restart.
 
@@ -432,11 +416,11 @@ Both views buffer incoming messages and append a single batch to the GUI at most
 
 After updating, finish the current conversion and restart Studio to load new Python code. Pulling a branch while Studio is already running does not reload the GUI.
 
-## Cache cleanup and mirror safety (V2.8.8)
+## Cache cleanup and mirror safety
 
 Manual raw-cache cleanup is limited to AudiobookAI's configured narration cache, including a symbolic link to an external SSD. A directory called `test_*` elsewhere cannot bypass this check. The tests explicitly substitute an isolated cache root; the actual cache files and current narration settings are not changed. The MySQL worker now validates the complete metadata snapshot (including finished-part receipts) before attempting a mirror update. These changes do not modify Chatterbox, text chunking, audio trimming, or existing WAV/M4B files.
 
-## Full-book coverage checks (V2.8.7)
+## Full-book coverage checks
 
 The regular **Review audio → Export complete audiobook** dialog and the **Archive → Export archival M4B** dialog now list skipped EPUB section ranges. Missing indices **between** the first and last selected sections receive a strong warning; omitted front/back matter is listed separately. The user must confirm the choice and may continue when those omissions are deliberate. The application still requires every *selected* section to be represented by a completed, verified chapter WAV. This coverage warning does not automatically mark an unqueued chapter complete or alter any files.
 
@@ -444,39 +428,31 @@ If you move the source EPUB, **Generate** now clears its previous chapter select
 
 **Queue ETA** now estimates from the last 120 observed chunk times, including fast cache hits and edited takes. It is explicitly marked **recent pace**; if the next sections require fresh TTS, the estimate may rise as the workload changes. Export time is not included. SQLite writes remain rate-limited and PySide6 stays pinned to 6.11.2.
 
-## Typical workflow
+## Command-line converter
 
-1. Start the desktop application (`./audiobookai`).
-2. Under **Library**, import an EPUB. Inspect the detected sections; an EPUB section number may differ from its printed chapter number.
-3. Under **Generate**, select sections, choose a narrator WAV, set a batch size, and add parts to the queue.
-4. Under **Queue**, start or resume generation. A clean stop preserves completed cached speech.
-5. Under **Review audio**, play chapter WAVs, review any problematic chunk, and rebuild audio if you change a take.
-6. Play the exported M4B files using your preferred audiobook player.
-
-**Important:** Changing the narrator in Generate does **not** automatically change the narrator already associated with a queued part. Check the Queue page before starting a long conversion.
-
-### Command-line converter
-
-The current studio backend is `scripts/epub_to_audiobook_v7_studio.py`. Run these commands from the repository root with your Python environment activated:
+Run these examples from the repository root after automated setup. For a
+manual install, replace `.venv-studio/current/bin/python` with the Python
+executable from your environment. Use the headless runner to resume a saved
+Studio job with its frozen rules and completion history.
 
 ```bash
 # Inspect EPUB reading-order section numbers; no TTS generation
-python scripts/epub_to_audiobook_v7_studio.py inspect books/novel.epub
+.venv-studio/current/bin/python scripts/epub_to_audiobook_v7_studio.py inspect books/novel.epub
 
 # Generate only EPUB sections 3 through 5, with a distinct export name
-python scripts/epub_to_audiobook_v7_studio.py convert books/novel.epub \
+.venv-studio/current/bin/python scripts/epub_to_audiobook_v7_studio.py convert books/novel.epub \
   --chapters 3-5 --output-name novel_part_01
 
 # Use a different narrator WAV for a conversion
-python scripts/epub_to_audiobook_v7_studio.py convert books/novel.epub \
+.venv-studio/current/bin/python scripts/epub_to_audiobook_v7_studio.py convert books/novel.epub \
   --chapters 6-10 --voice voices/my_narrator.wav --output-name novel_part_02
 
 # Resume existing speech-generation work (reuses compatible cached chunks)
-python scripts/epub_to_audiobook_v7_studio.py resume books/novel.epub \
+.venv-studio/current/bin/python scripts/epub_to_audiobook_v7_studio.py resume books/novel.epub \
   --chapters 3-5 --output-name novel_part_01
 
 # Re-export already completed chapter WAVs without generating narration
-python scripts/epub_to_audiobook_v7_studio.py export books/novel.epub \
+.venv-studio/current/bin/python scripts/epub_to_audiobook_v7_studio.py export books/novel.epub \
   --chapters 3-5 --output-name novel_part_01
 ```
 
@@ -484,37 +460,26 @@ The backend also provides `index`, `audit`, `rebuild`, and `render-chunk` comman
 
 ## Project layout
 
-```text
-AudiobookAI/
-├── scripts/
-│   ├── audiobook_gui_v2.py              # Current PySide6 GUI entry point
-│   ├── epub_to_audiobook_v7_studio.py    # Current EPUB -> WAV -> M4B backend
-│   ├── test_five_minutes_v7_smooth.py   # V7 narration engine
-│   ├── audiobookai_editor.py            # Chunk editor UI
-│   ├── audiobookai_production.py        # Audio quality, edits, cache helpers
-│   ├── audiobookai_voices.py            # Voice import and job snapshots
-│   ├── audiobookai_storage.py           # SQLite store and MySQL schema mirror
-│   ├── audiobookai_mysql_proxy.py       # Separate-process MySQL bridge
-│   ├── audiobookai_mysql_worker.py      # MySQL worker process
-│   └── ...                              # Older versions / helper modules
-├── sql/setup_mysql.sql                  # Optional MySQL database setup
-├── tests/                               # Automated tests
-├── README.md
-├── INSTALL.md
-├── pyproject.toml                       # Dependency metadata (not a wheel)
-├── LICENSE                              # MIT license for original project code
-├── books/                              # User-created; Git-ignored
-├── voices/                             # User-created; WAVs Git-ignored
-└── output/                             # User-created; Git-ignored
-```
+| Entry point | Purpose |
+| --- | --- |
+| [install.sh](install.sh) | Linux setup, system checks and environment selection |
+| [audiobookai](audiobookai) | Launch Studio or run `doctor` |
+| [installer](installer/README.md) | CPU and CUDA locks, setup code and offline checks |
+| [scripts](scripts/) | Desktop GUI, converter, V7 engine and helper modules |
+| [tests](tests/) | Regression suite |
+
+See the [code guide](docs/CODE_GUIDE.md) for module responsibilities and data flow.
 
 The following are **runtime directories**, not part of the GitHub source distribution:
 
 | Location | Purpose |
 | --- | --- |
+| `.venv-studio/current` | Selected Python environment after installer setup |
 | `books/` | Your local EPUBs |
 | `voices/` | Your narrator WAVs and hidden voice snapshots |
-| `output/audiobooks/` | Chapter WAVs and finished M4B files |
+| `output/audiobooks/` | Chapter WAVs, edited takes, manifests and finished M4B files |
+| `output/diagnostics/insights/` | Per-attempt narration reports |
+| `output/pronunciation/jobs/` | Frozen rules and source fingerprints for new desktop jobs |
 | `output/narration_cache_v2/` | Reusable raw speech WAVs |
 | `output/audiobookai_studio.sqlite3` | Local library, queue, permanent completed-parts ledger, and progress |
 | `~/.config/audiobookai/studio_config.json` | Non-secret MySQL configuration |
@@ -529,42 +494,7 @@ The raw cache is keyed using the exact text and relevant voice identity. Compati
 
 **Do not clear raw caches during an unfinished book.** Deleting them can force fresh GPU generation when resuming or rebuilding chapters. The Settings page offers a manual, confirmation-based cleanup tool when you're ready.
 
-## Tests
-
-From an activated environment with the application dependencies installed:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-The tests cover storage migration, narrator isolation, queue selection, cache safeguards, audio rebuilding, and simulated generation recovery. **Passing tests does not prove GPU generation, MySQL connectivity, or Qt behavior is working on every machine.** A real end-to-end conversion should be tested after a fresh installation.
-
-## Requirements and compatibility
-
-- Linux desktop with Qt/PySide6 (developed on KDE Plasma / Wayland).
-- **Python 3.11** for Studio, provisioned by the installer.
-- FFmpeg and FFprobe installed and on `PATH`.
-- Chatterbox TTS, PyTorch, TorchAudio, **PySide6 6.11.2**, EbookLib, Beautiful Soup, lxml, NumPy, and SoundFile.
-- A suitable GPU is strongly recommended for long books. This project has been exercised with NVIDIA CUDA on a **4 GB GTX 1650**; The CPU profile is installation-tested. Long CPU narrations, AMD ROCm, Windows and macOS remain unvalidated.
-- MySQL is optional; it is **not** required for importing, converting, or playing audiobooks.
-
-Installation details: **[INSTALL.md](INSTALL.md)**. Chatterbox upstream: https://github.com/resemble-ai/chatterbox. PyTorch platform-specific installation selector: https://pytorch.org/get-started/locally/.
-
-## Copyright, voice rights, and privacy
-
-Use EPUBs you are authorized to access and convert, and narrator samples you have permission to use. **No books, third-party recordings, generated audiobooks, or model weights are included.** Do not commit runtime data or credentials to GitHub. The app runs locally, although dependencies/model weights may be downloaded from external services during setup and first use.
-
-This project is not affiliated with Resemble AI or the authors, publishers, and narrators of any books you choose to process. Respect relevant copyrights and voice/likeness rights, particularly before distributing generated recordings.
-
-## License and contributions
-
-AudiobookAI's original source code and documentation are available under the **[MIT License](LICENSE)**. This permission applies to the original project code, **not** to third-party EPUBs, narrator recordings, generated audio, downloaded model weights, or dependencies. Those materials retain their own licenses and rights. The Chatterbox TTS dependency is maintained separately by Resemble AI.
-
-Dependency requirements are declared in [`pyproject.toml`](pyproject.toml). Linux installations use [two hash-locked dependency sets](installer/) for CPU and CUDA. See [INSTALL.md](INSTALL.md#dependency-manifest-and-locking).
-
-Bug reports should include the OS, Python/PyTorch versions, GPU, relevant (redacted) logs, and a small reproducible test case. Never attach copyrighted EPUBs, narrator recordings, credentials, or full audiobook outputs to issues.
-
-### V2.5 pronunciation dictionary
+## Pronunciation dictionary
 
 Open **Pronunciation** in the sidebar to add global or book-specific text
 substitutions (for example `Nynaeve` → `Nigh-neev`). Book rules override global
@@ -580,7 +510,7 @@ The editable dictionary and per-job snapshots are stored in the ignored
 `output/audiobooks/` and your SQLite database** if you migrate computers or
 want to rebuild chapters years later.
 
-### V2.6 Archive Manager (preview)
+## Archive Manager
 
 Choose **Archive** in the sidebar, select a book and narrator, and inspect its
 finished queued parts. When all planned sections are complete and chapter WAVs
@@ -598,7 +528,7 @@ This is a development preview: the Archive GUI should be tested on the target
 Linux machine before relying on it for valuable recordings. Ensure your external
 drive has enough free space and supports large files.
 
-### V2.7 Read Along
+## Read Along
 
 Select **Read Along** in the sidebar, then a book, narrator, and completed
 chapter. Click **Play / pause** to listen to its assembled WAV. The matching
@@ -609,7 +539,7 @@ text of any replacement takes actually included in the saved chapter. The
 selected book, narrator, chapter and playback position are restored on restart.
 No Chatterbox or GPU generation is involved.
 
-**Precision and text caveat:** Existing V2.6 chunk indexes contain original
+**Timing precision.** Chapter chunk indexes contain original
 chunk sequence and cache references but not exact sample offsets. Highlight
 boundaries are estimated from recorded speech-chunk durations and normalized to
 the assembled chapter WAV; they can drift around inserted pauses and edits. If
@@ -623,7 +553,7 @@ QtMultimedia must be provided by the same PySide6 installation as the GUI.
 Use the existing virtual environment and confirm WAV playback on your Linux
 machine; this preview has not yet been validated across audio backends.
 
-### V2.8 Reliability & Recovery
+## Recovery and backups
 
 The Queue page provides **Recover interrupted**, which checks interrupted jobs'
 EPUB, saved narrator WAV, section selection and frozen pronunciation snapshot
@@ -651,64 +581,85 @@ copy the archives **and your separate media folders** to external storage
 to protect against drive failure. Restoring paths and snapshots onto a new
 machine may require adjusting paths; there is no one-click restore yet.
 
-### V2.8.2 long-run GUI stability and Qt-free generation
+### Qt compatibility
 
-This update reduces GUI calls made for each of the thousands of narration chunks
-in a long audiobook. The queue's SQLite checkpoints, Chatterbox inference,
-existing cache-key algorithm, part naming and chapter output are unchanged.
-Routine `Using cached audio.` and `Generated ...` messages are still saved
-to per-job logs but no longer cause every line to relayout the GUI log viewer.
-Read Along's QtMultimedia/FFmpeg backend loads only when opening its tab, not
-during startup or an ordinary conversion.
+Studio pins PySide6 and Qt 6.11.2 after native `none_dealloc` crashes during
+long sessions with 6.12.0. Run `./audiobookai doctor` to check the versions.
+If the GUI exits unexpectedly, check for a surviving converter before restarting.
+See [troubleshooting](INSTALL.md#troubleshooting).
 
-**Qt compatibility:** Pin **PySide6==6.11.2**, not 6.12.0. On the developer's Arch/KDE setup, the earlier 6.12.0 stack repeatedly crashed after hours of GUI use; switching to 6.11.2 has substantially extended stable runtime. See [INSTALL.md](INSTALL.md#42-application-dependencies) for the exact installation and instructions to remove optional incompatible `pyside6-pdf` or `pyside6-webengine` packages if necessary. The cause has not been conclusively isolated.
+## Headless runner
 
-**Caveat:** Python's `none_dealloc` abort indicates a C-extension
-reference-count fault. The traceback may identify where it surfaced, not where
-it originated. This patch reduces native GUI churn and should be tested with a
-long conversion before being treated as a fully proven fix. If the GUI aborts,
-the persisted cache and completed chapter audio remain available. Before
-retrying, check for a surviving converter process to avoid concurrent writers.
-
-### Long conversions without the GUI (V2.8.2 preview)
-
-A native PySide6 `none_dealloc` abort has been observed in the progress
-display after eight and eleven hours. Reducing GUI repaints alone did **not**
-resolve it. To avoid depending on a Qt event loop for a 90-hour book, this
-preview also provides a Qt-free queue runner. It uses the very same existing
-SQLite queue, selected EPUB sections, saved narrator, immutable per-job
-pronunciation rules and V7 cache; **do not add duplicate jobs or reset files**.
+Run one saved job without a Qt event loop. The runner uses the same SQLite
+queue, selected sections, narrator, pronunciation snapshot and V7 cache.
 
 1. Close Studio; use `pgrep -af 'epub_to_audiobook_v7_studio.py'` to
    confirm a crashed GUI did not leave a converter running.
-2. In `~/AudiobookAI` with `.venv-chatterbox` activated, use:
-   `python scripts/audiobookai_headless.py --list`
+2. From the checkout after automated setup, list the saved jobs:
+   `.venv-studio/current/bin/python scripts/audiobookai_headless.py --list`
 3. Choose the interrupted/failed existing job ID, then run:
-   `python scripts/audiobookai_headless.py --job ID`
+   `.venv-studio/current/bin/python scripts/audiobookai_headless.py --job ID`
 4. The console prints completed chapter/export milestones. Per-job diagnostics
    remain in `output/diagnostics`, and chunk progress remains in SQLite.
    Run it in `tmux` (if installed) for an overnight conversion that continues
    when a terminal window is closed. Detach with Ctrl+B then D, reattach with
    `tmux attach -t audiobookai`.
 5. Do not open Studio during headless conversion or launch another writer for
-   the same book. The preview explicitly refuses to start the GUI when the
+   the same book. Studio refuses to open when the
    headless runner is holding its process lock.
 
 Completed WAVs and raw speech chunks are reused by the unchanged converter.
-The runner starts exactly **one** selected job per invocation; it does not
-automatically run the entire queue. It marks the job complete only when a
-matching M4B file is verified, or records an error/interrupted status. This is
-an operational workaround for the observed Qt crash, **not** a root-cause fix.
+Each invocation starts **one** selected job. It marks the job complete only when a
+matching M4B file is verified, or records an error/interrupted status.
 
-### Chunk size benchmark
+## Chunk size benchmark
 
 Wait for the converter to exit, then compare limits of 18, 22, and 26 words using a UTF-8 passage of 50–400 words.
 
 ```sh
-.venv-chatterbox/bin/python scripts/audiobookai_benchmark.py --text /path/to/sample.txt --voice /path/to/narrator.wav --output output/benchmarks/chunk-test
+.venv-studio/current/bin/python scripts/audiobookai_benchmark.py --text /path/to/sample.txt --voice /path/to/narrator.wav --output output/benchmarks/chunk-test
 ```
 
 Use a new output directory for each run. It contains fresh narration samples,
 per-trial logs, and results.json with elapsed generation time, words per second,
 audio duration, failed attempts, and peak allocated CUDA memory. Listen to the
 samples before selecting a larger chunk limit. Normal generation uses 22 words.
+
+## Tests
+
+After automated setup, run the offline suite from the repository root:
+
+```bash
+QT_QPA_PLATFORM=offscreen .venv-studio/current/bin/python -m unittest discover -s tests -v
+```
+
+The tests cover planning, EPUB revision checks, Insights, storage migration, narrator isolation, queue selection, cache safeguards, audio rebuilding and simulated generation recovery. **Passing tests does not prove GPU generation, MySQL connectivity, or Qt behavior is working on every machine.** A real end-to-end conversion should be tested after a fresh installation.
+
+## Requirements and compatibility
+
+- Linux desktop with Qt/PySide6 (developed on KDE Plasma / Wayland).
+- **Python 3.11** for Studio, provisioned by the installer.
+- FFmpeg and FFprobe installed and on `PATH`.
+- Chatterbox TTS, PyTorch, TorchAudio, **PySide6 6.11.2**, EbookLib, Beautiful Soup, lxml, NumPy, and SoundFile.
+- An NVIDIA GPU is recommended for long books. Studio has run with CUDA on a **4 GB GTX 1650**.
+- The 3.1 installer passed Ubuntu CPU checks and produced a short CPU speech sample on Arch.
+  A fresh CUDA install detected the GTX 1650. Live narration on that fresh CUDA setup
+  and long CPU runs remain untested.
+- The installer does not support Windows, macOS or AMD ROCm.
+- MySQL is optional; it is **not** required for importing, converting, or playing audiobooks.
+
+See [installation details](INSTALL.md), the [Chatterbox project](https://github.com/resemble-ai/chatterbox) and the [PyTorch platform selector](https://pytorch.org/get-started/locally/).
+
+## Copyright, voice rights, and privacy
+
+Use EPUBs you are authorized to access and convert, and narrator samples you have permission to use. **No books, third-party recordings, generated audiobooks, or model weights are included.** Do not commit runtime data or credentials to GitHub. The app runs locally, although dependencies/model weights may be downloaded from external services during setup and first use.
+
+This project is not affiliated with Resemble AI or the authors, publishers, and narrators of any books you choose to process. Respect relevant copyrights and voice/likeness rights, particularly before distributing generated recordings.
+
+## License and contributions
+
+AudiobookAI's original source code and documentation are available under the **[MIT License](LICENSE)**. This permission applies to the original project code, **not** to third-party EPUBs, narrator recordings, generated audio, downloaded model weights, or dependencies. Those materials retain their own licenses and rights. The Chatterbox TTS dependency is maintained separately by Resemble AI.
+
+Dependency requirements are declared in [`pyproject.toml`](pyproject.toml). Linux installations use [two hash-locked dependency sets](installer/) for CPU and CUDA. See [INSTALL.md](INSTALL.md#dependency-manifest-and-locking).
+
+Bug reports should include the OS, Python/PyTorch versions, GPU, relevant (redacted) logs, and a small reproducible test case. Never attach copyrighted EPUBs, narrator recordings, credentials, or full audiobook outputs to issues.
