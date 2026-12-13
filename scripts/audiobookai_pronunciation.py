@@ -135,7 +135,7 @@ def effective_rules(book_path: str | Path, path: Path = DICTIONARY_PATH) -> list
 
 def snapshot_for_job(job_id: int, book_path: str | Path,
                      dictionary_path: Path = DICTIONARY_PATH,
-                     snapshot_dir: Path = SNAPSHOT_DIR) -> Path:
+                     snapshot_dir: Path = SNAPSHOT_DIR, *, section_hashes=None) -> Path:
     """Freeze effective rules for the lifetime of a queued part and its chapter edits."""
     rules = effective_rules(book_path, dictionary_path)
     path = Path(snapshot_dir) / f'job_{int(job_id)}.json'
@@ -143,6 +143,7 @@ def snapshot_for_job(job_id: int, book_path: str | Path,
         raise FileExistsError(f'Existing pronunciation snapshot must not be overwritten: {path}')
     _atomic_write(path, {'version': 1, 'job_id': int(job_id),
                          'book_path': str(Path(book_path).expanduser().resolve()),
+                         **({'section_hashes': section_hashes} if section_hashes is not None else {}),
                          'rules': rules})
     return path
 

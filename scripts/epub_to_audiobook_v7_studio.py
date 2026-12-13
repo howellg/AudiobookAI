@@ -698,6 +698,9 @@ def main():
         parser.error(f"EPUB not found: {epub_path}")
     title, author, sections = load_epub(epub_path)
     selected = chapters_selected(args.chapters, len(sections))
+    if PRONUNCIATION_SNAPSHOT and args.command in ('convert', 'resume'):
+        from audiobookai_planner import verify_source
+        verify_source(PRONUNCIATION_SNAPSHOT, sections, selected)
     total_words = sum(len(s.text.split()) for s in sections)
     print(f"{title} — {author} | {len(sections)} EPUB sections | {total_words:,} words", flush=True)
     if args.command == "inspect":

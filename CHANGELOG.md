@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0 — Book Planner and revised EPUBs
+
+- Plan duration-balanced parts with manual chapter boundaries, edition-specific
+  coverage, saved plans, text previews and measured reading pace.
+- Compare an updated EPUB with the loaded edition and identify affected jobs.
+- Capture section fingerprints for desktop jobs and verify them before narration.
+- Submit desktop batches in a single SQLite transaction and recheck output names.
+- Scope Next unqueued and desktop duplicate checks to the chosen narrator and delivery.
+- Keep V2 snapshots, queue rows, recordings, cache keys and launcher compatible.
+
 ## 2.19.0 — Narration Insights
 
 - Compare live and saved queue attempts by section, including speed, cache reuse, retries, split recoveries and edited takes.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AudiobookAI Studio V2 — local desktop frontend for V7 Smooth Chatterbox.
+"""AudiobookAI Studio V3 — local desktop frontend for V7 Smooth Chatterbox.
 
 Place this file, epub_to_audiobook_v7_studio.py and
  test_five_minutes_v7_smooth.py in ~/AudiobookAI/scripts/.
@@ -257,7 +257,7 @@ class Studio(QMainWindow):
     def __init__(self):
         """Create the window, restore saved preferences, open SQLite, and wire the pages and timers."""
         super().__init__()
-        self.setWindowTitle('AudiobookAI Studio — V2.19.0')
+        self.setWindowTitle('AudiobookAI Studio — V3.0.0')
         self.resize(1330, 900)
         self.prefs = QSettings('AudiobookAI', 'Studio')
         # Notification configuration is an ignored, mode-0600 local file.
@@ -369,7 +369,7 @@ class Studio(QMainWindow):
         nav.setContentsMargins(16, 23, 16, 18)
         nav.setSpacing(7)
         nav.addWidget(title_label('AudiobookAI', 16))
-        version = QLabel('STUDIO  /  V2.19.0 · V7 SMOOTH')
+        version = QLabel('STUDIO  /  V3.0.0 · V7 SMOOTH')
         version.setObjectName('muted')
         nav.addWidget(version)
         nav.addSpacing(20)
@@ -651,6 +651,8 @@ class Studio(QMainWindow):
         self.gen_book.currentIndexChanged.connect(self.book_combo_changed)
         row.addWidget(self.gen_book, 1)
         row.addWidget(mk_button('Import EPUB…', self.import_dialog))
+        row.addWidget(mk_button('Check for updates…', self.check_epub_revision,
+                                 'Compare the current EPUB on disk with the loaded chapters'))
         l.addLayout(row)
         self.gen_details = QLabel('Import a book to begin.')
         self.gen_details.setObjectName('muted')
@@ -737,6 +739,8 @@ class Studio(QMainWindow):
         opts.addStretch()
         l.addLayout(opts)
         lower = QHBoxLayout()
+        lower.addWidget(mk_button('Book Planner…', self.open_book_planner,
+                                  'Balance M4B parts by duration, inspect text and plan remaining chapters'))
         lower.addWidget(mk_button('＋ Add selection to queue', self.queue_selection))
         lower.addWidget(mk_button('View queue →', lambda: self.change_page(2)))
         lower.addStretch()
@@ -3483,7 +3487,13 @@ class Studio(QMainWindow):
         """Find the next contiguous batch not claimed by existing jobs."""
         if self.current_book_id is None:
             return
-        claimed = self.store.claimed_sections(self.current_book_id)
+        try:
+            voice = freeze_voice(self.selected_narrator())
+            mode = 'expressive' if self.acting_checkbox.isChecked() else 'standard'
+            claimed = self.store.claimed_sections(self.current_book_id, voice_path=str(voice or ''), acting_mode=mode)
+        except Exception as exc:
+            self.error('Cannot check narrator coverage', exc)
+            return
         story = [s.index for s in self.sections if STORY_RE.match(s.title)]
         available = [i for i in (story or [s.index for s in self.sections]) if i not in claimed]
         next_ids = set(available[:self.batch_size.value()])
@@ -3507,65 +3517,98 @@ class Studio(QMainWindow):
         hours = estimate_audio_duration(words) / 3600
         self.gen_selected.setText(f'{len(nums)} selected sections · {words:,} words · ~{hours:.1f} h finished audio (estimate, not GPU time)')
 
+    def check_epub_revision(self):
+        """Show the impact of refreshing a serial before replacing its loaded section list."""
+        from audiobookai_planner import revision, ranges
+        if self.current_book_id is None:
+            return
+        book = self.store.book(self.current_book_id)
+        try:
+            path = Path(book['path'])
+            title, author, sections = self.converter.load_epub(path)
+            added, changed, removed = revision(self.sections, sections)
+            if not sections:
+                raise ValueError('No readable sections in the updated EPUB.')
+            if not (added or changed or removed) and (title, author) == (book['title'], book['author']):
+                QMessageBox.information(self, 'EPUB comparison', 'The loaded edition matches the file on disk.')
+                return
+            affected = set(changed + removed)
+            jobs = [row['id'] for row in self.store.jobs() if row['book_id'] == book['id']
+                    and row['status'] != 'complete' and affected.intersection(json.loads(row['indices']))]
+            report = [f'{len(self.sections)} → {len(sections)} sections in reading order.']
+            for label, numbers in [('New positions', added), ('Changed positions', changed),
+                                   ('Removed positions', removed), ('Affected job IDs', sorted(jobs))]:
+                if numbers:
+                    report.append(f'{label}: {ranges(numbers)}')
+            report.append('Refresh the library and select new or changed positions? '
+                          'Existing jobs and audio will be retained. Review affected jobs before starting them.')
+            if QMessageBox.question(self, 'Review EPUB changes', chr(10).join(report),
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            self.store.import_book(path, title, author, sections)
+            self.book_cache[book['id']] = (title, author, sections)
+            self.refresh_books(select_id=book['id'])
+            self.chapter_search.clear()
+            self.set_checks(set(added + changed).__contains__)
+        except Exception as exc:
+            self.error('Cannot refresh EPUB', exc)
+
+    def open_book_planner(self):
+        from audiobookai_planner_ui import Planner
+        if self.current_book_id is None or not self.sections:
+            QMessageBox.information(self, 'Book Planner', 'Choose an EPUB first.')
+            return
+        try:
+            voice = freeze_voice(self.selected_narrator())
+            mode = 'expressive' if self.acting_checkbox.isChecked() else 'standard'
+            planner = Planner(self, voice, mode, STORY_RE)
+        except Exception as exc:
+            self.error('Cannot open Book Planner', exc)
+            return
+        try:
+            if planner.exec() == QDialog.Accepted:
+                self.after_queue(len(planner.parts), len(planner.checked(0)), planner.start.isChecked())
+        finally:
+            planner.deleteLater()
+
+    def after_queue(self, count, sections, start):
+        self.refresh_jobs()
+        self.change_page(2)
+        self.write_log(f'Queued {count} part(s) covering {sections} sections.')
+        if start and self.proc is None:
+            self.start_queue()
+
     def queue_selection(self):
-        """Create one or more immutable narrator-specific jobs from checked sections."""
+        """Quick queue uses the same atomic submission as Book Planner."""
+        from audiobookai_planner import fingerprint, reserve, submit
         if self.current_book_id is None:
             return
         selected = self.selected_indices()
         if not selected:
             QMessageBox.information(self, 'Nothing selected', 'Check at least one chapter or EPUB section.')
             return
-        claimed = set(selected) & self.store.claimed_sections(self.current_book_id)
-        if claimed:
-            answer = QMessageBox.question(self, 'Sections already queued',
-                f'{len(claimed)} selected section(s) have already been queued or completed. '
-                'Add a duplicate conversion anyway?',
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-            if answer != QMessageBox.Yes:
-                return
-        book = self.store.book(self.current_book_id)
-        self.converter = self.converter or load_converter()
-        size = self.batch_size.value() if self.split_parts.isChecked() else len(selected)
-        parts = [selected[i:i+size] for i in range(0, len(selected), size)]
         try:
-            selection = self.selected_narrator()
-            fixed_voice = freeze_voice(selection)
-        except Exception as exc:
-            self.error('Unable to queue narrator WAV', exc)
-            return
-        # Reserve names before persisting immutable jobs. Each narrator has a
-        # readable part sequence; existing exports/queued names must never be
-        # overwritten, including audio left by a deleted job.
-        existing = [j for j in self.store.jobs() if j['book_id'] == self.current_book_id]
-        occupied = {j['output_name'] for j in existing}
-        voice_id = str(fixed_voice) if fixed_voice is not None else None
-        acting_mode = 'expressive' if self.acting_checkbox.isChecked() else 'standard'
-        folder = self.converter.book_folder(Path(book['path']), fixed_voice, acting_mode)
-        next_part = self.store.next_part_number(
-            self.current_book_id, voice_id, folder, acting_mode=acting_mode)
-        for i, numbers in enumerate(parts, next_part):
-            span = f'{numbers[0]}-{numbers[-1]}' if len(numbers) > 1 else str(numbers[0])
-            name = f'Part {i} · sections {span}'
-            output_base = part_export_basename(book['title'], i, numbers, occupied, folder)
-            occupied.add(output_base)
-            # A new part captures the dictionary as it exists NOW. This file is
-            # never updated on subsequent dictionary edits or GUI restarts.
-            new_job_id = self.store.add_job(self.current_book_id, name, numbers, output_base,
-                                            fixed_voice, pronunciation_required=True,
-                                            acting_mode=acting_mode)
-            try:
-                snapshot_for_job(new_job_id, book['path'])
-            except Exception as exc:
-                # Never queue a job that might silently ignore intended rules.
-                self.store.remove_job(new_job_id)
-                self.refresh_jobs()
-                self.error('Unable to snapshot pronunciation rules', exc)
+            voice = freeze_voice(self.selected_narrator())
+            mode = 'expressive' if self.acting_checkbox.isChecked() else 'standard'
+            book = self.store.book(self.current_book_id)
+            claimed = set(selected) & self.store.claimed_sections(
+                self.current_book_id, voice_path=str(voice or ''), acting_mode=mode)
+            if claimed and QMessageBox.question(self, 'Sections already queued',
+                    f'{len(claimed)} selected section(s) already have jobs or history in this edition. '
+                    'Add another conversion?', QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No) != QMessageBox.Yes:
                 return
-        self.refresh_jobs()
-        self.change_page(2)
-        self.write_log(f"Queued {len(parts)} part(s) from '{book['title']}' ({len(selected)} sections).")
-        if self.autorun.isChecked() and self.proc is None:
-            self.start_queue()
+            self.converter = self.converter or load_converter()
+            folder = self.converter.book_folder(Path(book['path']), voice, mode)
+            size = self.batch_size.value() if self.split_parts.isChecked() else len(selected)
+            groups = [selected[i:i+size] for i in range(0, len(selected), size)]
+            parts = reserve(self.store, book, voice, mode, folder, groups)
+            hashes = {i: fingerprint(self.sections[i-1]) for i in selected}
+            submit(self.store, book, voice, mode, folder, parts, hashes, expected_claims=claimed)
+        except Exception as exc:
+            self.error('Cannot queue selection', exc)
+            return
+        self.after_queue(len(parts), len(selected), self.autorun.isChecked())
 
     def refresh_jobs(self):
         """Refresh the queue table without repeatedly destroying QTableWidgetItems.
@@ -3939,7 +3982,7 @@ class Studio(QMainWindow):
             'queue_activity': list(activity.events)[-12:],
             'queue_status': activity.status,
             'export_percent': activity.export_percent if activity.phase == 'exporting' else None,
-            'version': '2.19.0', 'run_queue': bool(self.run_queue),
+            'version': '3.0.0', 'run_queue': bool(self.run_queue),
             'waiting_storage': bool(self.storage_waiting),
             'active': ({
                 'id': active['id'], 'name': active['name'],
