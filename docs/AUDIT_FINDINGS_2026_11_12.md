@@ -1,5 +1,8 @@
 # AudiobookAI external code audit — V2.14.2
 
+> This audit records the V2.14.2 fixes and the commands used at that time.
+> For Studio 3.1, see the [installation guide](../INSTALL.md) and [code walkthrough](CODE_GUIDE.md).
+
 Three independent model reports (Claude, DeepSeek, Gemini) were assessed
 against actual V2.14.1 source. The reports are hypotheses until reproduced.
 All work was developed in a separate Git worktree, without touching the live
