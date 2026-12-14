@@ -147,6 +147,10 @@ class Store:
         CREATE TABLE IF NOT EXISTS job_id_sequence (
             name TEXT PRIMARY KEY, last_id INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS remote_sources (
+            book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+            hashes TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS book_sections (
             book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
             section_index INTEGER NOT NULL,
@@ -257,15 +261,34 @@ class Store:
         self.db.executemany('''INSERT INTO book_sections(book_id,section_index,title,words,source)
                                VALUES (?,?,?,?,?)''',
                             [(book_id, s.index, s.title, len(s.text.split()), s.source) for s in sections])
+        self.record_source(book_id, sections)
         self.changed()
         return book_id
+
+    def record_source(self, book_id, sections):
+        from audiobookai_planner import fingerprint
+        hashes = [fingerprint(section) for section in sections]
+        self.db.execute('INSERT OR REPLACE INTO remote_sources VALUES (?,?)',
+                        (book_id, json.dumps(hashes)))
+
+    def source_hashes(self, book_id):
+        row = self.db.execute('SELECT hashes FROM remote_sources WHERE book_id=?',
+                              (book_id,)).fetchone()
+        return json.loads(row[0]) if row else None
 
     def populate_missing_sections(self, book_id, sections):
         """Backfill chapter metadata when upgrading an existing V2 library."""
         stored = self.db.execute('SELECT COUNT(*) FROM book_sections WHERE book_id=?',
                                  (book_id,)).fetchone()[0]
         if stored == len(sections):
+            if self.source_hashes(book_id) is None:
+                self.record_source(book_id, sections)
+                self.changed()
             return
+        if stored:
+            # An externally appended file still needs revision review.
+            return
+        self.record_source(book_id, sections)
         self.db.execute('DELETE FROM book_sections WHERE book_id=?', (book_id,))
         self.db.executemany('''INSERT INTO book_sections(book_id,section_index,title,words,source)
                                VALUES(?,?,?,?,?)''',

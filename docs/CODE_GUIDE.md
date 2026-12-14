@@ -1,6 +1,6 @@
 # AudiobookAI code walkthrough
 
-This guide follows **AudiobookAI Studio 3.1** from installation through queueing,
+This guide follows **AudiobookAI Studio 3.2** from installation through queueing,
 synthesis and export. For the user workflow, see [first audiobook](../README.md#first-audiobook).
 For runtime requirements, see [installation](../INSTALL.md).
 
@@ -39,6 +39,7 @@ For runtime requirements, see [installation](../INSTALL.md).
 | `scripts/audiobookai_archive.py`, `scripts/audiobookai_pronunciation.py` | Mode-aware archival M4B packaging (with metadata/cover) and frozen per-job pronunciation rules |
 | `scripts/audiobookai_readalong.py` | Read-only synchronized narration transcript for Read Along |
 | `scripts/audiobookai_headless.py` | Headless queue runner and non-mutating `--list` inspection without Qt/PySide6 |
+| `scripts/audiobookai_mobile_import.py` | Review uploaded or local EPUBs, compare section fingerprints and apply confirmed updates |
 | `scripts/audiobookai_mobile.py`, `scripts/mobile/` | Loopback-only authenticated HTTP API and responsive mobile dashboard UI |
 | `scripts/audiobookai_ntfy.py` | Optional background-thread `ntfy.sh` Android push alerts (queue/chapter completion, failures, stalls, SSD waits, QC attention) |
 | `tests/` | Automated offline regression suite covering engine recovery, storage, queue activity/preflight/reordering, exports, integrity, mobile, ntfy, cache manager, and offscreen GUI stability |
@@ -58,7 +59,7 @@ A failure rolls back the batch. Snapshot files already written keep those job
 IDs reserved. Preserve this behavior when changing the queue schema.
 
 **Generate → Check for updates** compares the loaded EPUB with the file on disk
-by section position. New desktop jobs also save `section_hashes` for selected
+by section position. New desktop and mobile jobs also save `section_hashes` for selected
 titles and text in `output/pronunciation/jobs/job_<id>.json`. The converter calls
 `verify_source()` before conversion or resume. Appending a chapter leaves earlier
 selections valid. Inserting one near the beginning can invalidate later positions.
