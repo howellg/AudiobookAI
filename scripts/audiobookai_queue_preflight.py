@@ -64,7 +64,7 @@ def inspect_queue(jobs, cache_dir, *, output_root=OUT_ROOT,
     cache_volume = None
     if cache.ready:
         try:
-            cache_volume = volume_for(cache_dir, volumes)
+            cache_volume = volume_for(cache.cache_path, volumes)
         except OSError as exc:
             system_issues.append(f'Cannot check narration cache space: {exc}')
 

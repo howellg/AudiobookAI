@@ -15,7 +15,7 @@ import shutil
 
 @dataclass(frozen=True)
 class CacheReadiness:
-    """Read-only health report for a raw speech cache."""
+    """On success, cache_path identifies the storage target, including for links."""
     ready: bool
     detail: str
     cache_path: Path
@@ -44,7 +44,7 @@ def cache_preflight(directory: Path) -> CacheReadiness:
     path = Path(directory)
     try:
         symlinked = path.is_symlink()
-        target = path.resolve(strict=False) if symlinked else path
+        target = path.resolve(strict=False)
         if symlinked:
             mount_root = _removable_mount(target)
             if mount_root is not None and not os.path.ismount(mount_root):
@@ -65,10 +65,10 @@ def cache_preflight(directory: Path) -> CacheReadiness:
                 return CacheReadiness(False,
                     f'Cache directory is not readable/writable: {path}. '
                     'Check SSD permissions before generating.', path)
-            free = shutil.disk_usage(path).free
+            free = shutil.disk_usage(target).free
             suffix = f' (free: {free / (1024 ** 3):.1f} GiB)'
             return CacheReadiness(True,
-                f'Cache ready: {path}{suffix}', path, free)
+                f'Cache ready: {target}{suffix}', target, free)
         # The normal internal cache will be created by ensure_cache_directory()
         # only after conversion starts. Preflight itself never creates it.
         parent = next((candidate for candidate in path.parents if candidate.exists()), None)
@@ -77,8 +77,8 @@ def cache_preflight(directory: Path) -> CacheReadiness:
             return CacheReadiness(False,
                 f'Cache parent directory is inaccessible or unwritable: {path}', path)
         return CacheReadiness(True,
-            f'Internal cache directory will be created when needed: {path}', path)
-    except OSError as exc:
+            f'Internal cache directory will be created when needed: {target}', target)
+    except (OSError, RuntimeError) as exc:
         return CacheReadiness(False,
             f'Cannot access narration cache {path}: {exc}. '
             'Check the mount and permissions before generating.', path)

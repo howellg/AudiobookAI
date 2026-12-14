@@ -389,6 +389,15 @@ part receipts and monotonically increasing job IDs survive.
 
 If `output/narration_cache_v2` is a symlink to a removable SSD, keep it intact.
 **Do not remove or recreate the symlink when the drive is unmounted.**
+Settings shows the resolved folder under **Raw chunk cache**. Hover over the
+path to see the configured link. **Calculate cache**, **Open cache folder**
+and the queue space report use the resolved location.
+
+If a cleanup attempt previously stopped with `[Errno 20] Not a directory`,
+restart Studio after updating and run **Audit and preview** again. Check the
+drive shown in the preview before confirming any deletion. A changed target
+or replaced directory invalidates the preview.
+
 Studio checks the link and mount before starting each part; an unavailable
 drive leaves the job **Queued** and stops further automatic dispatch. Mount
 the same SSD and click **Queue → Check storage & resume**. If you enable

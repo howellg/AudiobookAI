@@ -2,6 +2,11 @@
 
 [Installation and upgrades](INSTALL.md) · [Book Planner](README.md#plan-a-book-in-studio-3) · [Narration Insights](README.md#narration-insights)
 
+## Unreleased
+
+- Show the actual cache folder in Settings, queue storage reports and cleanup confirmations when the cache is a symbolic link.
+- Fix `[Errno 20] Not a directory` during confirmed cleanup on linked drives. Require a fresh audit if the target directory changes.
+
 ## 3.1.0 — Linux installer and desktop launcher
 
 - Set up CPU or NVIDIA CUDA 12.4 environments with Python 3.11 and hash-locked wheels.
