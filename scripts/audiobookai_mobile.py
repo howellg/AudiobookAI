@@ -19,7 +19,7 @@ STATIC_DIR = Path(__file__).resolve().parent / 'mobile'
 MAX_JSON = 48 * 1024
 MAX_EPUB = 24 * 1024 * 1024
 LOCAL_HOST = '127.0.0.1'
-DEFAULT_PORT = 8765
+DEFAULT_PORT = 8767
 
 
 @dataclass
