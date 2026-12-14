@@ -212,7 +212,9 @@ def _index_records(output, cache_names, cache_path):
             # even if the voice fingerprint cannot be reconstructed.
             if not _safe_name(rawpath.name):
                 continue
-            if rawpath.parent.resolve() != Path(cache_path).resolve():
+            # The manager passes the resolved root. Most indexes already
+            # use it, but older references may use the configured link.
+            if rawpath.parent != cache_path and rawpath.parent.resolve() != cache_path:
                 continue
             name = rawpath.name
             protected.add(name)
@@ -347,19 +349,35 @@ def _candidate(row, st, references, now, scope, age_days):
     raise ValueError('Invalid cleanup scope')
 
 
+def _cache_location(cache):
+    """Bind a preview to the mounted directory, not just its path string."""
+    ready = cache_preflight(cache)
+    if not ready.ready or not cache.is_dir():
+        raise RuntimeError(f'Cache storage unavailable: {ready.detail}')
+    target = ready.cache_path
+    info = target.stat(follow_symlinks=False)
+    if not stat.S_ISDIR(info.st_mode) or not os.path.samestat(info, cache.stat()):
+        raise RuntimeError('Cache location changed. Audit again.')
+    return target, info.st_dev, info.st_ino
+
+
+def _check_location(cache, location):
+    if _cache_location(cache) != location:
+        raise RuntimeError('Cache location changed. Audit again.')
+
+
 def inventory(*, cache=CACHE, output=OUTPUT, catalog=CATALOG,
               work=WORK, scope='legacy', days=90, progress=None):
     cache, output, work = Path(cache), Path(output), Path(work)
     if scope not in SCOPE_LABELS or not 1 <= int(days) <= 3650:
         raise ValueError('Unknown cleanup scope or age filter')
-    ready = cache_preflight(cache)
-    if not ready.ready or not cache.is_dir():
-        raise RuntimeError(f'Cache storage unavailable: {ready.detail}')
+    location = _cache_location(cache)
+    target, device, inode = location
     if _active_conversion():
         raise RuntimeError('A narration converter is active. Audit after generation finishes.')
-    files, atypical = _files(cache)
+    files, atypical = _files(target)
     if progress: progress(f'Scanned {len(files):,} hash WAVs')
-    refs, backfill, indexes = _index_records(output, files, cache)
+    refs, backfill, indexes = _index_records(output, files, target)
     if progress: progress(f'Protected {len(refs):,} names from {indexes:,} chapter indexes')
     with _db(catalog) as db:
         for row in backfill.values():
@@ -389,12 +407,14 @@ def inventory(*, cache=CACHE, output=OUTPUT, catalog=CATALOG,
                 'last_seen':row[14]})
     candidates.sort(key=lambda x:x['name'])
     token = secrets.token_hex(16)
-    preview = {'version':1,'id':token,'created_at':now,'scope':scope,
-               'days':int(days),'cache':str(cache.resolve()),
+    _check_location(cache, location)
+    preview = {'version':2,'id':token,'created_at':now,'scope':scope,
+               'days':int(days),'cache':str(target),
+               'directory_device':device, 'directory_inode':inode,
                'count':len(candidates),'items':candidates}
     work.mkdir(parents=True, exist_ok=True)
     _secret_json(work/'cleanup_preview.json',preview)
-    report = {'version':1,'id':token,'created_at':now,'scope':scope,'age_days':days,
+    report = {'version':1,'id':token,'cache':str(target),'created_at':now,'scope':scope,'age_days':days,
               'scope_description':SCOPE_LABELS[scope],
               'total_files':sum(counts.values())+atypical[0],
               'total_bytes':sum(sizes.values())+atypical[1],
@@ -415,31 +435,36 @@ def delete_preview(token, *, cache=CACHE, output=OUTPUT,
                    catalog=CATALOG, work=WORK):
     """Delete only previewed filenames after *full* revalidation (not by age)."""
     cache, output, work = Path(cache), Path(output), Path(work)
-    ready = cache_preflight(cache)
-    if not ready.ready or not cache.is_dir():
-        raise RuntimeError('Cache drive unavailable; no files deleted')
+    location = _cache_location(cache)
+    target, device, inode = location
     if _active_conversion():
         raise RuntimeError('Narration is running; no files deleted')
     preview = _load_json(work/'cleanup_preview.json')
     if not isinstance(token,str) or not secrets.compare_digest(str(preview.get('id')),token):
         raise RuntimeError('Cleanup confirmation token does not match current preview')
-    if preview.get('version')!=1 or time.time()-preview.get('created_at',0)>3600:
+    if preview.get('version')!=2 or time.time()-preview.get('created_at',0)>3600:
         raise RuntimeError('Cleanup preview expired: scan again')
-    if preview['cache']!=str(cache.resolve()):
+    if (preview['cache'], preview['directory_device'], preview['directory_inode']) != (
+            str(target), device, inode):
         raise RuntimeError('Cache location changed; no files deleted')
     items=preview['items']
     if (not isinstance(items,list) or len(items)!=preview['count'] or
         len({x.get('name') for x in items})!=len(items)):
         raise RuntimeError('Invalid cleanup preview')
-    files,_ = _files(cache)
-    refs,_,_ = _index_records(output, files, cache)
+    files,_ = _files(target)
+    refs,_,_ = _index_records(output, files, target)
     with _db(catalog) as db:
         rows={row[0]:row for row in db.execute('SELECT * FROM entries')}
     now = time.time()
-    fd=os.open(cache, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    # Only resolve the configured root. Never follow a replacement symlink
+    # at the target or a link in place of a previewed recording.
+    fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     done=total=0
     try:
-        device=os.fstat(fd).st_dev
+        opened = os.fstat(fd)
+        if (opened.st_dev, opened.st_ino) != (device, inode):
+            raise RuntimeError('Cache location changed. Audit again.')
+        _check_location(cache, location)
         # Validate *all* entries and catalog identity before removing the first.
         for x in items:
             name=x['name']
@@ -460,8 +485,10 @@ def delete_preview(token, *, cache=CACHE, output=OUTPUT,
             raise RuntimeError('Narration started during preflight; no files deleted')
         for x in items:
             name=x['name']
-            if done % 100 == 0 and _active_conversion():
-                raise RuntimeError(f'Narration started; stopped after removing {done} WAVs')
+            if done % 100 == 0:
+                _check_location(cache, location)
+                if _active_conversion():
+                    raise RuntimeError(f'Narration started; stopped after removing {done} WAVs')
             st=os.stat(name,dir_fd=fd,follow_symlinks=False)
             if not stat.S_ISREG(st.st_mode) or (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns) != (
                 x['device'],x['inode'],x['size'],x['mtime_ns']):

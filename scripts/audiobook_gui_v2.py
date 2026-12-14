@@ -2630,18 +2630,20 @@ class Studio(QMainWindow):
             'a queryable, automatically refreshed copy of books, chapters, jobs and progress.', scroll=True)
         grid = QGridLayout()
         grid.setHorizontalSpacing(15)
+        self.cache_location = QLabel()
+        self.cache_location.setTextFormat(Qt.PlainText)
         rows = [
             ('Narration profile', 'V7 Smooth — selectable WAV narrator per queued part'),
             ('Generation settings', '18 words · max 350 tokens · exaggeration 0.35 · CFG 0.30'),
             ('Local library database', str(DB_FILE)),
             ('Output directory', str(ROOT / 'output' / 'audiobooks')),
-            ('Raw chunk cache', str(ROOT / 'output' / 'narration_cache_v2')),
+            ('Raw chunk cache', self.cache_location),
         ]
         for i, (left, right) in enumerate(rows):
             label = QLabel(left)
             label.setObjectName('muted')
             grid.addWidget(label, i, 0)
-            value = QLabel(right)
+            value = right if isinstance(right, QLabel) else QLabel(right)
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
             value.setWordWrap(True)
             grid.addWidget(value, i, 1)
@@ -2810,6 +2812,10 @@ class Studio(QMainWindow):
 
         storage = QHBoxLayout()
         self.space_info = QLabel('Cache size: not yet calculated')
+        self.space_info.setWordWrap(True)
+        self.space_info.setTextFormat(Qt.PlainText)
+        self.space_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.refresh_cache_location()
         storage.addWidget(self.space_info, 1)
         storage.addWidget(mk_button('Calculate cache', self.calculate_cache_size))
         storage.addWidget(mk_button('Open cache folder', self.open_cache_folder))
@@ -5627,7 +5633,7 @@ class Studio(QMainWindow):
             QMessageBox.information(self, 'Cache in use',
                 'Finish the external converter or cache operation before continuing.')
             return False
-        ready = cache_preflight(CACHE_DIR)
+        ready = self.refresh_cache_location()
         if not ready.ready or not CACHE_DIR.is_dir():
             QMessageBox.warning(self, 'SSD unavailable', ready.detail)
             return False
@@ -5687,6 +5693,7 @@ class Studio(QMainWindow):
         warning = (
             f'Permanently delete {number:,} VERIFIED, UNREFERENCED WAV files '
             f'({fmt_size(size)})?\n\n'
+            f'Cache folder: {result["cache"]}\n\n'
             f'Scope: {result["scope_description"]}. '
             f'Minimum age: {result["age_days"]} days.\n\n'
             'These are no longer referenced by SAVED chunk indexes but could '
@@ -5758,7 +5765,7 @@ class Studio(QMainWindow):
             protected = result['categories']['protected_index']
             unidentified = result['categories']['unknown']
             self.cleanup_info.setText(
-                f"Cache: {result['total_files']:,} WAVs ({fmt_size(result['total_bytes'])}). "
+                f"Cache at {result['cache']}: {result['total_files']:,} WAVs ({fmt_size(result['total_bytes'])}). "
                 f"Indexed and protected: {protected['files']:,}; "
                 f"unidentified and protected: {unidentified['files']:,}. "
                 f"Verifiable unreferenced candidates under selected policy: "
@@ -5772,6 +5779,7 @@ class Studio(QMainWindow):
                     self.cache_profiles.setItem(r, c, item(value))
         else:
             self.invalidate_cache_preview()
+            self.space_info.setText('Cache changed. Calculate cache to refresh the size.')
             self.cleanup_info.setText(
                 f"Verified cleanup complete: {result['deleted_files']:,} "
                 f"hash WAVs ({fmt_size(result['deleted_bytes'])}) removed. "
@@ -5785,11 +5793,28 @@ class Studio(QMainWindow):
     def refresh_settings(self):
         """Update settings summaries to reflect current on-disk state."""
         self.update_mysql_status()
+        self.refresh_cache_location()
+
+    def refresh_cache_location(self):
+        """Show the current storage target and retain the configured link as a hint."""
+        report = cache_preflight(CACHE_DIR)
+        target = report.cache_path if report.ready else None
+        self.cache_location.setText(str(target) if target else report.detail)
+        self.cache_location.setToolTip(f'Configured path: {CACHE_DIR}')
+        if not target:
+            self.space_info.setText(f'Cache unavailable. {report.detail}')
+        elif target != getattr(self, '_displayed_cache_path', None):
+            self.space_info.setText('Cache size: not yet calculated')
+        self._displayed_cache_path = target
+        return report
 
     def calculate_cache_size(self):
         """Measure the raw narration cache size without deleting files."""
+        report = self.refresh_cache_location()
+        if not report.ready:
+            return
         try:
-            folder = ROOT / 'output' / 'narration_cache_v2'
+            folder = report.cache_path
             size = size_on_disk(folder)
             self.space_info.setText(f'Raw chunk cache: {fmt_size(size)} · Stored in {folder}')
         except Exception as exc:
@@ -5797,12 +5822,19 @@ class Studio(QMainWindow):
 
     def open_cache_folder(self):
         """Show available raw WAV cache without replacing missing SSD links."""
-        report = cache_preflight(CACHE_DIR)
+        report = self.refresh_cache_location()
         if not report.ready:
             QMessageBox.warning(self, 'Cache drive unavailable', report.detail)
             return
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(CACHE_DIR)))
+        try:
+            if not CACHE_DIR.is_symlink():
+                CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            folder = CACHE_DIR.resolve(strict=True)
+            if folder != report.cache_path or not folder.is_dir():
+                raise RuntimeError('Cache location changed. Check storage again.')
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+        except (OSError, RuntimeError) as exc:
+            self.error('Unable to open cache folder', exc)
 
     def closeEvent(self, event):
         """Remember window state and ask for a safe shutdown if generation is active."""

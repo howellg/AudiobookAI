@@ -117,6 +117,102 @@ class CacheManagerTests(unittest.TestCase):
         self.assertTrue(unknown.exists())
         self.assertFalse((self.work/'cleanup_preview.json').exists())
 
+    def link_cache(self):
+        target = self.output.parent / 'ssd' / 'chunks'
+        target.parent.mkdir()
+        self.cache.rename(target)
+        self.cache.symlink_to(target, target_is_directory=True)
+        return target
+
+    def test_linked_cache_deletes_only_verified_wavs_on_previewed_drive(self):
+        target = self.link_cache()
+        old = self.add('"Eligible."')
+        protected = self.add('"Keep indexed."', indexed=True)
+        other = self.output / 'unrelated.wav'
+        other.write_bytes(b'keep')
+        nested = self.cache / ('b' * 24 + '.wav')
+        nested.symlink_to(other)
+        report = self.scan()
+        self.assertEqual(report['candidate_files'], 1)
+        self.assertEqual(self.delete(report)['deleted_files'], 1)
+        self.assertEqual(report['cache'], str(target))
+        self.assertEqual(self.cache.readlink(), target)
+        self.assertFalse(old.exists())
+        self.assertTrue(protected.exists())
+        self.assertTrue(nested.is_symlink())
+        self.assertEqual(other.read_bytes(), b'keep')
+
+    def test_index_using_link_path_still_protects_recording(self):
+        self.link_cache()
+        old = self.add('"Linked index."', indexed=True)
+        index = next(self.output.rglob('chunk_indexes/*.json'))
+        data = json.loads(index.read_text())
+        data['chunks'][0]['cache_file'] = str(old)
+        index.write_text(json.dumps(data))
+        report = self.scan()
+        self.assertEqual(report['candidate_files'], 0)
+        self.assertEqual(report['categories']['protected_index']['files'], 1)
+
+    def test_pre_fix_preview_requires_new_audit(self):
+        old = self.add('"Keep until reviewed."')
+        report = self.scan()
+        path = self.work / 'cleanup_preview.json'
+        preview = cm._load_json(path)
+        preview['version'] = 1
+        del preview['directory_device'], preview['directory_inode']
+        cm._secret_json(path, preview)
+        with self.assertRaisesRegex(RuntimeError, 'expired'):
+            self.delete(report)
+        self.assertTrue(old.exists())
+
+    def test_retargeted_link_and_disconnected_drive_cancel_cleanup(self):
+        target = self.link_cache()
+        old = self.add('"Do not remove."')
+        report = self.scan()
+        other = self.output.parent / 'other'
+        self.cache.unlink()
+        self.cache.symlink_to(other)
+        with self.assertRaisesRegex(RuntimeError, 'unavailable'):
+            self.delete(report)
+        self.assertFalse(other.exists())
+        other.mkdir()
+        with self.assertRaisesRegex(RuntimeError, 'location changed'):
+            self.delete(report)
+        self.assertTrue((target / old.name).exists())
+
+    def test_replaced_directory_at_same_path_invalidates_preview(self):
+        target = self.link_cache()
+        old = self.add('"Original drive."')
+        report = self.scan()
+        original = target.rename(target.with_name('old'))
+        target.mkdir()
+        # Keep even the file inode identical. The directory must still match.
+        old.hardlink_to(original / old.name)
+        with self.assertRaisesRegex(RuntimeError, 'location changed'):
+            self.delete(report)
+        self.assertTrue(old.exists())
+
+    def test_link_change_during_revalidation_preserves_both_directories(self):
+        target = self.link_cache()
+        old = self.add('"Switch during index scan."')
+        report = self.scan()
+        other = target.with_name('other')
+        other.mkdir()
+        (other / old.name).hardlink_to(old)
+        read_indexes = cm._index_records
+
+        def swap_link(*args):
+            records = read_indexes(*args)
+            self.cache.unlink()
+            self.cache.symlink_to(other)
+            return records
+
+        with patch.object(cm, '_index_records', side_effect=swap_link):
+            with self.assertRaisesRegex(RuntimeError, 'location changed'):
+                self.delete(report)
+        self.assertTrue((target / old.name).exists())
+        self.assertTrue((other / old.name).exists())
+
     def test_changed_file_aborts_before_removing_any_candidate(self):
         a=self.add('"First old dialogue."')
         b=self.add('"Second old dialogue."')

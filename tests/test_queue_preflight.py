@@ -79,6 +79,17 @@ class QueuePreflightTests(unittest.TestCase):
         self.assertEqual(report.count(' estimated output'), 1)
         self.assertIn('estimated raw cache', report)
 
+    def test_cache_space_is_labelled_with_the_resolved_drive(self):
+        self.store.add_job(self.book, 'Part 1', [1], 'part1')
+        target = self.root / 'ssd' / 'chunks'
+        target.mkdir(parents=True)
+        self.cache.symlink_to(target.relative_to(self.cache.parent))
+        report = self.check()
+        self.assertIn(f'Cache ready: {target}', report)
+        volumes = report.split('Estimated additional space by filesystem', 1)[1]
+        self.assertIn(str(target), volumes)
+        self.assertNotIn(str(self.cache), volumes)
+
     def test_broken_cache_symlink_and_corrupt_snapshot_are_reported(self):
         self.cache.symlink_to(self.root / 'offline' / 'cache')
         job_id = self.store.add_job(self.book, 'Part 1', [1], 'part1', pronunciation_required=True)

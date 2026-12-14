@@ -96,6 +96,31 @@ class GuiCachePreflightTests(unittest.TestCase):
         self.addCleanup(self.mock_cache.stop)
         self.addCleanup(self.mock_headless.stop)
 
+    def test_settings_and_queue_use_actual_drive_and_handle_disconnect(self):
+        self.target.mkdir(parents=True)
+        (self.target / 'chunk.wav').write_bytes(b'audio')
+        self.fake.cache_location = FakeLabel()
+        self.fake.space_info = FakeLabel()
+        self.fake.refresh_cache_location = lambda: self.gui.Studio.refresh_cache_location(self.fake)
+        self.fake.check_storage_and_resume()
+        self.assertIn(str(self.target), self.fake.storage_status_label.value)
+        self.gui.Studio.calculate_cache_size(self.fake)
+        self.assertIn(str(self.target), self.fake.cache_location.value)
+        self.assertIn(str(self.link), self.fake.cache_location.tooltip)
+        self.assertIn(str(self.target), self.fake.space_info.value)
+        self.assertIn('5.0 B', self.fake.space_info.value)
+        with patch.object(self.gui.QDesktopServices, 'openUrl') as open_url:
+            self.gui.Studio.open_cache_folder(self.fake)
+            self.assertEqual(open_url.call_args.args[0].toLocalFile(), str(self.target))
+            self.target.rename(self.target.with_name('offline'))
+            self.gui.Studio.calculate_cache_size(self.fake)
+            self.assertIn('unavailable', self.fake.space_info.value.lower())
+            with patch.object(self.gui.QMessageBox, 'warning'):
+                self.gui.Studio.open_cache_folder(self.fake)
+            open_url.assert_called_once()
+            self.assertFalse(self.target.exists())
+            self.assertTrue(self.link.is_symlink())
+
     def test_queue_blocks_before_process_or_status_change(self):
         self.fake.start_queue()
         self.assertIsNone(self.fake.proc)
