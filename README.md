@@ -1,4 +1,4 @@
-# AudiobookAI Studio 3.1.0
+# AudiobookAI Studio 3.2.0
 
 Turn a DRM-free EPUB into chapter-marked M4B audiobooks on your Linux desktop.
 Studio uses Chatterbox TTS with the V7 Smooth narration engine. You can queue
@@ -68,7 +68,7 @@ edition, review affected job IDs and refresh to select added and changed positio
 Inserting or moving a chapter can change every subsequent position. The comparison
 uses reading order. It does not automatically move recordings or edit queued jobs.
 
-New desktop jobs store SHA-256 fingerprints of selected titles and text alongside
+New desktop and remote jobs store SHA-256 fingerprints of selected titles and text alongside
 the frozen pronunciation rules. Before convert or resume, the converter checks
 those sections. Appending unrelated chapters is fine. For a mismatch, restore
 the old file or refresh the book and queue a reviewed replacement. Older and
@@ -349,6 +349,41 @@ is not a separate server-side converter, and requires no Flask installation.
 4. Use the dashboard to monitor progress and manage queued work.
    You can upload EPUBs (up to 24 MiB) and create parts with frozen
    pronunciation/voice settings. Add the link to your phone home screen.
+
+### Remote Studio 3.2
+
+Open **Dashboard** for current section, chunk progress, export progress, ETA,
+queue order and actual cache storage. **Activity** shows recent events and
+generation messages. **Connected** opens refresh and sign-out controls.
+When disconnected the phone shows the last known status. Check the queue
+after reconnecting before repeating a command. The laptop keeps working.
+
+#### Add a new chapter from your phone
+
+1. Keep Studio open on the laptop. Open **Library → Import EPUB** on the
+   phone and choose an EPUB up to 24 MiB, or finish copying a file with
+   Material Files into the checkout's `books/` folder and tap **Refresh**.
+   Only regular top-level EPUB files appear.
+2. Review the author, destination, unchanged section count and new titles.
+   Studio first matches the filename, then a unique title and author.
+   Updates keep the original path, library ID, queue and completed audio.
+   Earlier section titles and spoken text must match. If chapters moved,
+   changed or disappeared, use desktop revision review instead.
+3. Tap **Update existing book** within ten minutes. If Studio replaces an
+   existing file it first saves a hidden `.previous-*.bak` copy in `books/`.
+   An external overwrite cannot be backed up after the fact. For older books
+   without saved fingerprints, upload from the phone or copy under a **new**
+   filename so Studio can compare against the original. A separate copy
+   placed in `books/` is left in place.
+4. Tap **Queue new chapters**. Verify the previous narrator and delivery,
+   adjust the selected sections or part size and add to the queue. Use
+   **Start queue** when idle, or **Run this part only** in a queued row's
+   options. Continuous mode can pick up new parts automatically.
+
+A new review supersedes the previous one. Studio rejects a stale confirmation,
+a changed source and replacement during narration of the same book. The
+controller does not mount drives. After reconnecting the SSD use **Check
+storage & resume** for a part already waiting on storage.
 
 **Pause after part** completes the active M4B and disables automatic
 continuation. **Stop safely** asks the backend to terminate gracefully,

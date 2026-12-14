@@ -45,7 +45,7 @@ class MobileBridge:
             self.pending.put_nowait(request)
         except queue.Full as exc:
             raise RuntimeError('Mobile controller busy; retry shortly.') from exc
-        limit = timeout if timeout is not None else (45 if operation in ('upload', 'add') else 15)
+        limit = timeout if timeout is not None else (45 if operation in ('upload', 'add', 'review_upload', 'review_file', 'accept_import') else 15)
         if not request.completed.wait(timeout=limit):
             # A queued request can be cancelled safely before Qt executes it.
             # Once processing has begun, wait for its actual result instead of
@@ -206,7 +206,7 @@ class MobileHTTPServer:
                     self._reply(403, {'error': 'Cross-origin requests are prohibited'})
                     return
                 path = urlsplit(self.path).path
-                if path not in ('/api/action', '/api/upload'):
+                if path not in ('/api/action', '/api/upload', '/api/review-upload'):
                     self._reply(404, {'error': 'Unknown endpoint'})
                     return
                 try:
@@ -214,7 +214,7 @@ class MobileHTTPServer:
                 except ValueError:
                     self._reply(400, {'error': 'Invalid Content-Length'})
                     return
-                maximum = MAX_EPUB if path == '/api/upload' else MAX_JSON
+                maximum = MAX_JSON if path == '/api/action' else MAX_EPUB
                 if length < 1 or length > maximum:
                     self._reply(413, {'error': 'Request body size is invalid or too large'})
                     return
@@ -222,7 +222,7 @@ class MobileHTTPServer:
                     data = self.rfile.read(length)
                     if len(data) != length:
                         raise ValueError('Incomplete request body')
-                    if path == '/api/upload':
+                    if path in ('/api/upload', '/api/review-upload'):
                         if not self.headers.get('Content-Type', '').startswith(
                                 ('application/epub+zip', 'application/octet-stream')):
                             raise ValueError('Upload must be an EPUB file')
@@ -232,7 +232,8 @@ class MobileHTTPServer:
                                 or any(c in decoded for c in ('/', '\\', '\x00'))
                                 or not decoded.lower().endswith('.epub')):
                             raise ValueError('Invalid EPUB filename.')
-                        result = owner.bridge.call('upload', {'filename': name, 'content': data})
+                        operation = 'review_upload' if path == '/api/review-upload' else 'upload'
+                        result = owner.bridge.call(operation, {'filename': name, 'content': data})
                     else:
                         if not self.headers.get('Content-Type', '').startswith('application/json'):
                             raise ValueError('Expected application/json')

@@ -102,6 +102,12 @@ class HTTPTransportTests(unittest.TestCase):
             content_type='text/plain')
         self.assertEqual(status, 400)
 
+    def test_phone_review_routes_without_immediate_import(self):
+        status, data, _ = self.fetch('/api/review-upload',method='POST',content=b'epub',
+            content_type='application/epub+zip',headers={'X-Filename':'book.epub'})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.received[-1][0], 'review_upload')
+
     def test_api_does_not_allow_arbitrary_endpoints(self):
         status, _, _ = self.fetch('/api/private')
         self.assertEqual(status, 404)
@@ -161,6 +167,9 @@ class GUIActionsTests(unittest.TestCase):
                 for i in range(1,9)])
         self.calls=[]
         fake_converter=SimpleNamespace(
+            load_epub=lambda _: ('Queue test','Author',[
+                SimpleNamespace(index=i,title=f'Chapter {i}', text=f'This is chapter {i}')
+                for i in range(1,9)]),
             book_folder=lambda *args: self.root/'output')
         class Harness:
             def __init__(inner):
@@ -195,7 +204,7 @@ class GUIActionsTests(unittest.TestCase):
         self.snaps=self.root/'snapshots'
         self.snaps.mkdir()
         self.snapshot_patch=patch.object(gui, 'snapshot_for_job',
-                side_effect=lambda jid,p:(self.snaps/f'job_{jid}.json').write_text('frozen'))
+                side_effect=lambda jid,p,**kw:(self.snaps/f'job_{jid}.json').write_text('frozen'))
         self.snapshot_patch.start()
         self.addCleanup(self.snapshot_patch.stop)
         self.freeze_patch=patch.object(gui, 'freeze_voice', return_value=None)
@@ -234,6 +243,34 @@ class GUIActionsTests(unittest.TestCase):
         claimed=[row['index'] for row in details['sections'] if row['claimed']]
         self.assertEqual(claimed, list(range(1,9)))
         self.assertEqual(self.store.job(first)['status'],'queued')
+
+    def test_remote_controls_validate_current_job_ids(self):
+        dispatch = lambda cmd, **kw: self.gui.Studio.handle_mobile_request(self.app, cmd, kw)
+        ids = self.app.mobile_add_jobs(dict(book_id=self.book_id, ranges='1-3',
+            batch_size=1, voice='default', acting_mode='standard'))['job_ids']
+        dispatch('move', job_id=ids[2], target_id=ids[0])
+        self.assertEqual(self.store.jobs()[0]['id'], ids[2])
+        with self.assertRaises(ValueError):
+            dispatch('stop_safely', job_id=ids[0])
+        with self.assertRaises(ValueError):
+            dispatch('remove', job_id=ids[0])
+        self.app.storage_wait_job_id = None
+        with patch.object(self.gui, 'headless_runner_active', return_value=False):
+            dispatch('remove', job_id=ids[0], confirmation=True)
+        self.assertIsNone(self.store.job(ids[0]))
+        with self.assertRaises(ValueError):
+            dispatch('move', job_id=ids[2], target_id=ids[0])
+
+    def test_status_serializes_live_jobs_and_storage(self):
+        from audiobookai_queue_activity import QueueActivity
+        self.app.queue_activity = QueueActivity()
+        self.app.active_job_id = self.store.add_job(self.book_id, 'One', [1], 'part1')
+        with patch.object(self.gui, 'voice_choices', return_value=[]):
+            status = self.gui.Studio.mobile_status_snapshot(self.app)
+        self.assertTrue(status['jobs'][0]['voice'])
+        self.assertIn('cache_ready', status)
+        self.assertEqual(status['active']['book'], 'Queue test')
+        json.dumps(status)
 
     def test_remote_dispatch_pause_and_clear_all(self):
         dispatch=lambda cmd,args={}: self.gui.Studio.handle_mobile_request(self.app, cmd, args)

@@ -252,12 +252,21 @@ def item(text, data=None, checked=None):
     return it
 
 
+def mobile_previous(store, book_id):
+    rows = [dict(row) for row in store.jobs() if row['book_id'] == book_id]
+    for row in store.completed_parts(book_id):
+        receipt = dict(row)
+        receipt['id'] = receipt.get('source_job_id') or 0
+        rows.append(receipt)
+    return max(rows, key=lambda row: row['id'], default=None)
+
+
 class Studio(QMainWindow):
     """Main Qt window coordinating the local library, queue, subprocesses, and review UI."""
     def __init__(self):
         """Create the window, restore saved preferences, open SQLite, and wire the pages and timers."""
         super().__init__()
-        self.setWindowTitle('AudiobookAI Studio — V3.1.0')
+        self.setWindowTitle('AudiobookAI Studio — V3.2.0')
         self.resize(1330, 900)
         self.prefs = QSettings('AudiobookAI', 'Studio')
         # Notification configuration is an ignored, mode-0600 local file.
@@ -289,6 +298,7 @@ class Studio(QMainWindow):
         self.converter = None
         self.current_book_id = None
         self.sections = []
+        self._remote_review = None
         self.book_cache = {}
         # The converter runs in another process; UI callbacks only consume its status.
         self.proc = None
@@ -369,7 +379,7 @@ class Studio(QMainWindow):
         nav.setContentsMargins(16, 23, 16, 18)
         nav.setSpacing(7)
         nav.addWidget(title_label('AudiobookAI', 16))
-        version = QLabel('STUDIO  /  V3.1.0 · V7 SMOOTH')
+        version = QLabel('STUDIO  /  V3.2.0 · V7 SMOOTH')
         version.setObjectName('muted')
         nav.addWidget(version)
         nav.addSpacing(20)
@@ -3898,6 +3908,7 @@ class Studio(QMainWindow):
         """Start or stop a loopback HTTP listener, never a public network bind."""
         if not enabled:
             self.mobile_timer.stop()
+            self._remote_review = None
             if self.mobile_http is not None:
                 self.mobile_http.stop()
                 self.mobile_http = None
@@ -3988,7 +3999,7 @@ class Studio(QMainWindow):
             'queue_activity': list(activity.events)[-12:],
             'queue_status': activity.status,
             'export_percent': activity.export_percent if activity.phase == 'exporting' else None,
-            'version': '3.1.0', 'run_queue': bool(self.run_queue),
+            'version': '3.2.0', 'run_queue': bool(self.run_queue),
             'waiting_storage': bool(self.storage_waiting),
             'active': ({
                 'id': active['id'], 'name': active['name'],
@@ -3997,10 +4008,16 @@ class Studio(QMainWindow):
             } if active else None),
             'eta': self.stat_eta.text(),
             'storage': cache_state.detail,
+            'cache_ready': cache_state.ready,
+            'cache_path': str(cache_state.cache_path),
+            'free_bytes': cache_state.free_bytes,
+            'host': os.uname().nodename,
             'log': list(self.diagnostic_lines)[-15:],
             'jobs': [{
                 'id': row['id'], 'book': row['book_title'], 'name': row['name'],
                 'book_id': row['book_id'], 'status': row['status'],
+                'voice': voice_name(row['voice_path']), 'mode': row['acting_mode'],
+                'error': (row['error'] or '')[:500],
                 'progress': (
                     f"{row['completed_chunks']}/{row['total_chunks']} chunks"
                     if row['total_chunks'] else 'Not started')
@@ -4016,8 +4033,13 @@ class Studio(QMainWindow):
         book = self.store.book(book_id)
         if book is None:
             raise ValueError('Book not found')
-        claimed = self.store.claimed_sections(book_id)
-        return {'book': {'id': book_id, 'title': book['title']},
+        previous = mobile_previous(self.store, book_id)
+        claimed = self.store.claimed_sections(book_id, voice_path=previous['voice_path'] or '',
+            acting_mode=previous['acting_mode']) if previous else set()
+        return {'previous': ({'voice': voice_name(previous['voice_path']),
+                              'mode': previous['acting_mode'], 'id': previous['id'],
+                              'saved': bool(previous['voice_path'])} if previous else None),
+                'book': {'id': book_id, 'title': book['title']},
                 'sections': [
                     {'index': r['section_index'], 'title': r['title'],
                      'words': r['words'], 'claimed': r['section_index'] in claimed}
@@ -4038,7 +4060,14 @@ class Studio(QMainWindow):
         if mode not in ('standard', 'expressive'):
             raise ValueError('Invalid narration mode.')
         voice_id = payload.get('voice', 'default')
-        if voice_id == 'default':
+        if voice_id == 'previous':
+            previous = mobile_previous(self.store, book_id)
+            if not previous or previous['id'] != payload.get('previous_id'):
+                raise ValueError('Previous narrator changed. Reopen the book.')
+            voice = Path(previous['voice_path']) if previous['voice_path'] else None
+            if voice and (voice.parent != SNAPSHOT_DIR or voice.is_symlink() or not voice.is_file()):
+                raise ValueError('Saved narrator unavailable. Select a recording from the library.')
+        elif voice_id == 'default':
             voice = None
         else:
             allowed = {str(p.relative_to(VOICE_DIR.resolve())): p
@@ -4052,7 +4081,7 @@ class Studio(QMainWindow):
         if not sections:
             raise ValueError('Book sections are missing; open it in Generate first.')
         available = [row['section_index'] for row in sections]
-        fixed_voice = freeze_voice(voice)
+        fixed_voice = voice if voice_id == 'previous' else freeze_voice(voice)
         voice_identity = str(fixed_voice) if fixed_voice else ''
         already = self.store.claimed_sections(
             book_id, voice_path=voice_identity, acting_mode=mode)
@@ -4077,27 +4106,15 @@ class Studio(QMainWindow):
             raise ValueError('Too many parts in one request. Choose a shorter section range.')
         self.converter = self.converter or load_converter()
         folder = self.converter.book_folder(Path(book['path']), fixed_voice, mode)
-        existing = self.store.jobs()
-        occupied = {row['output_name'] for row in existing if row['book_id'] == book_id}
-        number = self.store.next_part_number(
-            book_id, voice_identity, folder, acting_mode=mode)
-        created = []
-        try:
-            for i, indices in enumerate(parts, start=number):
-                output_name = part_export_basename(
-                    book['title'], i, indices, occupied, folder)
-                occupied.add(output_name)
-                span = (f'{indices[0]}-{indices[-1]}' if len(indices) > 1
-                        else str(indices[0]))
-                job_id = self.store.add_job(book_id,
-                    f'Part {i} · sections {span}', indices, output_name,
-                    fixed_voice, pronunciation_required=True, acting_mode=mode)
-                created.append(job_id)
-                snapshot_for_job(job_id, book['path'])
-        except Exception:
-            for job_id in created:
-                self.store.remove_job(job_id)
-            raise
+        from audiobookai_planner import fingerprint, reserve, submit
+        _, _, current = self.converter.load_epub(Path(book['path']))
+        hashes = {section.index: fingerprint(section) for section in current}
+        baseline = self.store.source_hashes(book_id)
+        if len(current) != len(available) or (baseline and baseline != list(hashes.values())):
+            raise ValueError('EPUB changed. Import or review the revision before queueing.')
+        planned = reserve(self.store, book, fixed_voice, mode, folder, parts)
+        created = submit(self.store, book, fixed_voice, mode, folder, planned, hashes,
+                         snapshot=snapshot_for_job, expected_claims=set())
         self.refresh_jobs()
         return {'message': f'Added {len(created)} part(s) covering {len(selected)} sections.',
                 'job_ids': created}
@@ -4158,6 +4175,23 @@ class Studio(QMainWindow):
             return self.mobile_status_snapshot()
         if action == 'book':
             return self.mobile_book_snapshot(payload)
+        if action in ('files', 'review_upload', 'review_file', 'accept_import'):
+            from audiobookai_mobile_import import remote_import
+            if action == 'accept_import' and headless_runner_active():
+                raise ValueError('Wait for the headless runner to finish.')
+            self.converter = self.converter or load_converter()
+            return remote_import(self, ROOT, action, payload)
+        if action == 'remove':
+            job_id = int(payload['job_id'])
+            job = self.store.job(job_id)
+            if (payload.get('confirmation') is not True or headless_runner_active()
+                    or not job or job['status'] not in ('queued','interrupted','failed')):
+                raise ValueError('Only confirmed, inactive queue rows can be removed.')
+            self.store.remove_job(job_id)
+            if self.storage_wait_job_id == job_id:
+                self.clear_storage_wait()
+            self.refresh_jobs()
+            return {'message': 'Part removed. Audio preserved.'}
         if action == 'upload':
             return self.mobile_upload_epub(payload)
         if action == 'add':
@@ -4169,13 +4203,18 @@ class Studio(QMainWindow):
             self.pause_after_part()
             return {'message': 'Automatic continuation disabled. Current part will finish.'}
         if action == 'stop_safely':
+            if 'job_id' in payload and payload['job_id'] != self.active_job_id:
+                raise ValueError('The active job changed. Check the queue before stopping.')
             return self.mobile_stop_safely()
         if action == 'storage_check':
             self.check_storage_and_resume()
             return {'message': 'SSD storage checked.'}
         if action == 'move':
             job_id = int(payload['job_id'])
-            index = payload['index']
+            index = payload.get('index')
+            if 'target_id' in payload:
+                index = next((i for i, row in enumerate(self.store.jobs())
+                              if row['id'] == payload['target_id'] and row['status'] == 'queued'), None)
             if type(index) is not int:
                 raise ValueError('Invalid destination.')
             changed = self.store.move_job(job_id, index)
@@ -4197,7 +4236,9 @@ class Studio(QMainWindow):
                 raise ValueError('Selected part must be queued and generator idle.')
             self.run_queue = False
             self.start_job(job_id)
-            return {'message': 'Selected part started; queue will pause afterward.'}
+            if self.storage_waiting:
+                return {'message': 'Waiting for cache storage.'}
+            return {'message': 'Single part requested. Check the queue for progress.'}
         if action == 'clear_completed':
             if payload.get('confirmation') is not True:
                 raise ValueError('Confirmation is required.')

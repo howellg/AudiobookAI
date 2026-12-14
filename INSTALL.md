@@ -1,4 +1,4 @@
-# Installing AudiobookAI Studio 3.1
+# Installing AudiobookAI Studio 3.2
 
 [Studio guide](README.md) · [Upgrade](#existing-installations-and-upgrades) · [Troubleshooting](#troubleshooting)
 
@@ -100,7 +100,7 @@ checkout in place because shortcuts and environments use absolute paths.
 | `books/` or the original EPUB location | Source files referenced by queued jobs |
 | `voices/` | Narrator WAVs and hidden alternate voice snapshots |
 | `output/audiobookai_studio.sqlite3` | Library, queue, progress and completed-part receipts |
-| `output/pronunciation/` | Dictionary, frozen job rules and V3 desktop section fingerprints |
+| `output/pronunciation/` | Dictionary, frozen job rules and desktop and remote section fingerprints |
 | `output/audiobooks/` | Chapter audio, manifests, edited takes and exports |
 | `output/narration_cache_v2/` | Raw speech chunks for reuse and offline rebuilds. Back up the target of an external link. |
 | `output/diagnostics/` | Job logs and local Narration Insights summaries |

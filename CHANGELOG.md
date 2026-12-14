@@ -2,7 +2,12 @@
 
 [Installation and upgrades](INSTALL.md) · [Book Planner](README.md#plan-a-book-in-studio-3) · [Narration Insights](README.md#narration-insights)
 
-## Unreleased
+## 3.2.0 — Remote Studio
+
+- Rebuild the authenticated mobile controller with a live dashboard, library, queue controls, storage status and activity log.
+- Review phone uploads or EPUBs in `books/`. Preserve the original path and compare section fingerprints before appending to a serial.
+- Preselect new sections and reuse the previous narrator and delivery. Queue mobile batches atomically with frozen source fingerprints.
+
 
 - Show the actual cache folder in Settings, queue storage reports and cleanup confirmations when the cache is a symbolic link.
 - Fix `[Errno 20] Not a directory` during confirmed cleanup on linked drives. Require a fresh audit if the target directory changes.
