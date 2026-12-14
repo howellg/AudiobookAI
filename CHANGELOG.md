@@ -2,6 +2,10 @@
 
 [Installation and upgrades](INSTALL.md) · [Book Planner](README.md#plan-a-book-in-studio-3) · [Narration Insights](README.md#narration-insights)
 
+## Unreleased
+
+- Move Remote Studio to loopback port 8767. Update the Tailscale Serve target when upgrading.
+
 ## 3.2.0 — Remote Studio
 
 - Rebuild the authenticated mobile controller with a live dashboard, library, queue controls, storage status and activity log.

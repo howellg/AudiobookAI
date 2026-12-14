@@ -2668,7 +2668,7 @@ class Studio(QMainWindow):
         mobile_info.setObjectName('muted')
         mobile_info.setWordWrap(True)
         l.addWidget(mobile_info)
-        self.mobile_enabled = QCheckBox('Enable local mobile dashboard (port 8765)')
+        self.mobile_enabled = QCheckBox(f'Enable local mobile dashboard (port {DEFAULT_PORT})')
         self.mobile_enabled.setChecked(
             self.prefs.value('mobile/enabled', False, type=bool))
         self.mobile_enabled.toggled.connect(self.toggle_mobile_dashboard)
@@ -2685,7 +2685,7 @@ class Studio(QMainWindow):
         mobile_row.addStretch()
         l.addLayout(mobile_row)
         mobile_tip = QLabel(
-            'On the laptop run: tailscale serve --bg 8765 '
+            f'On the laptop run: tailscale serve --bg {DEFAULT_PORT} '
             '(private HTTPS). Check tailscale serve status for the https:// URL. '
             'Your Android phone must also be signed in to Tailscale. '
             'Paste the copied access key when the dashboard asks for it.')
@@ -3925,7 +3925,7 @@ class Studio(QMainWindow):
             self.mobile_timer.start()
             self.prefs.setValue('mobile/enabled', True)
             self.mobile_status.setText(
-                'Mobile dashboard listening on http://127.0.0.1:8765 '
+                f'Mobile dashboard listening on http://127.0.0.1:{DEFAULT_PORT} '
                 '(loopback only). Use private Tailscale Serve for HTTPS access.')
         except OSError as exc:
             self.prefs.setValue('mobile/enabled', False)
@@ -3939,7 +3939,7 @@ class Studio(QMainWindow):
         self.statusBar().showMessage('Access key copied. Paste it on your own phone only.')
 
     def copy_tailscale_command(self):
-        QApplication.clipboard().setText('tailscale serve --bg 8765')
+        QApplication.clipboard().setText(f'tailscale serve --bg {DEFAULT_PORT}')
         self.statusBar().showMessage(
             'Tailscale Serve command copied (private tailnet HTTPS; do not use Funnel).')
 

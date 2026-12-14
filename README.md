@@ -332,11 +332,13 @@ The Android/iOS phone dashboard works while the desktop GUI is open. It
 is not a separate server-side converter, and requires no Flask installation.
 
 1. Open **Settings → Mobile dashboard** and enable the local listener.
-   It binds only to localhost port 8765. Use **Copy access key**.
+   It binds only to localhost port 8767. Use **Copy access key**.
+   On the same laptop, open [Remote Studio](http://127.0.0.1:8767/) directly.
+   If upgrading from port 8765, rerun the Serve command below to update the route.
 2. With Tailscale connected on the laptop, run:
 
    ```fish
-   tailscale serve --bg 8765
+   tailscale serve --bg 8767
    tailscale serve status
    ```
 
